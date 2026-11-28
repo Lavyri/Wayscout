@@ -83,3 +83,20 @@ importmap), shared `lavyri.github.io` origin, tile requests reveal viewed areas 
 - Decision: deploy count = run number of the deploy workflow. When added there had been exactly 2 runs (both
   successful pushes to main, checked via the public Actions API), so the next deploy is 1.0.3. Caveat: failed runs
   also consume a number; re-runs keep theirs.
+
+## Performance (2026-11-28)
+Measured with 300 synthetic activities / ~1M points, Release build served like Pages, timing via temporary
+`Console.WriteLine`/`console.log` + `baseMap.once("idle")`. Before -> after:
+load 10.8 s -> 0.3 s, heatmap build 3.4 s -> 1.8 s, prepare+draw 12.3 s -> 0.4-1.3 s, heat visible 27 s -> 4.8 s,
+base map drawn 41 s -> 2.3 s, filter change ~15 s -> 1.6 s. Download (3.5 MB gzip) was never the problem.
+- Binary storage format 2: `{ id, name, type, startTime, format: 2, coordinates: Uint8Array, segmentLengths }`,
+  coordinates Int32 microdegrees (`Geo/CoordinateCodec`). Old records (`segments` JSON arrays) converted and written
+  back by `activityStore.js` on load; JS sanitises records so .NET can deserialise the typed array directly.
+- Imported points quantized to microdegrees so fingerprints (dedupe) match after reload.
+- Heat lines sent to JS as one binary buffer + line lengths per colour; JS builds `L.LatLng` directly.
+- `HeatmapBuilder`: projection once per point, no delegates in the smoothing loop, level lookup table. Proven
+  identical output against the old implementation (temporary equivalence test, 120 random activities).
+- Startup order: init map -> load activities -> `showArea(bounds)` -> `whenBaseMapDrawn()` (idle or 2 s) -> build heat.
+  Waiting for the base map first costs nothing overall but shows the map ~3.5 s earlier.
+- Not done (options for later): Douglas-Peucker simplification, AOT (2x download), heat via MapLibre WebGL layer.
+See [[Blazor WebAssembly JS interop is slow for large number arrays]].

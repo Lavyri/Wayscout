@@ -77,10 +77,12 @@ public sealed class ActivityImportService(IEnumerable<IActivityImporter> importe
             i.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase));
     }
 
+    // Quantized to the stored precision, so the activity (and its fingerprint) is the same after a reload.
     private static Activity Simplify(Activity activity) => activity with
     {
         Segments = activity.Segments
             .SelectMany(s => TrackSimplifier.Simplify(s, MinPointSpacingMeters, MaxPointGapMeters))
+            .Select(s => (IReadOnlyList<GeoPoint>)s.Select(CoordinateCodec.Quantize).ToList())
             .ToList(),
     };
 }
