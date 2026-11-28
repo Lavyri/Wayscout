@@ -53,3 +53,12 @@ Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS inter
 ## Testing in the browser pane
 No file chooser there: build `File` objects in JS, put them into a `DataTransfer`, assign to
 `input[type=file].files` and dispatch `change`. Blazor's `InputFile` picks that up.
+
+## Deployment (added 2026-11-28)
+- GitHub Pages via `.github/workflows/deploy-pages.yml`, triggered by pushes to **main** (user's choice; work happens
+  on `develop`, merged to `main` by PR) and manually. URL: https://lavyri.github.io/Wayscout/
+- Pages prep in the workflow: `<base href="/">` -> `/<repo>/` (sed + grep guard so a template change fails the build),
+  `404.html` copy, `.nojekyll` (Jekyll hides `_framework/`), delete `.br`/`.gz` (Pages ignores them; they'd keep the old base href).
+- Verified locally by applying the same steps to a Release publish and serving it under `/Wayscout/` with
+  `python -m http.server` (serves `.wasm` as `application/wasm`): load, JS modules, import and IndexedDB all work.
+- All project sites under `lavyri.github.io` share one origin -> shared IndexedDB namespace (DB name `wayscout`).

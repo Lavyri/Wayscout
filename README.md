@@ -25,6 +25,15 @@ Then open http://localhost:5084. Tests: `dotnet test`.
 The app is a standalone Blazor WebAssembly app: `dotnet publish src/Wayscout.Web -c Release` produces static files
 (`bin/Release/net11.0/publish/wwwroot`) that can be hosted anywhere, no server code needed.
 
+## Deployment
+
+Every push to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml): tests, publish,
+then deploy to GitHub Pages at https://lavyri.github.io/Wayscout/ (it can also be started by hand under Actions).
+The workflow sets `<base href>` to `/Wayscout/`, adds `404.html` and `.nojekyll` (otherwise `_framework/` is hidden)
+and drops the precompressed `.br`/`.gz` files, which Pages doesn't use. Requires Settings -> Pages -> Source = GitHub Actions.
+
+Data imported on the live site is stored in that browser for `lavyri.github.io`, separate from local runs.
+
 ## Structure
 
 | Project | Responsibility |
