@@ -18,7 +18,9 @@ Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS inter
 - **Missing type in GPX**: user picks a fallback type in the import menu (default Other). Parser maps keywords
   (`bik`, `ride`, `run`, ...) and old Strava numeric codes (1, 4, 9, 10).
 - **Line-based heat** (user's choice), see below.
-- Leaflet loaded from unpkg with SRI; OSM tiles greyscaled via CSS so OSM's own yellow/orange roads don't clash with the heat.
+- Leaflet loaded from unpkg with SRI; base map greyscaled via CSS (`.leaflet-tile-pane` filter) so its coloured roads don't clash with the heat.
+- Base map switched from OSM raster tiles to OpenFreeMap vector tiles for the English/local label switch, see
+  [[Switchable map label language with OpenFreeMap in Leaflet]].
 
 ## Heat algorithm (non-obvious parts)
 1. Count distinct activities per ~25 m Web Mercator grid cell (rasterise each segment at half-cell steps).
@@ -34,7 +36,9 @@ Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS inter
   per type**, so counts and MaxCount are per type (decision: "how often did I run here", each type uses its full
   light->dark range). Combined mode = one layer, yellow->red.
 - Hues (user's choice): cycling blue, running red, walking pink, hiking green. Other: violet (my pick, user didn't specify).
-- Light ends must be fairly saturated: pale pink/lavender/mint were nearly invisible on the greyscaled OSM tiles.
+- Light ends must be fairly saturated: pale pink/lavender/mint were nearly invisible on the greyscaled map. Raised twice
+  on user feedback; current light ends: yellow #ffd000, blue #4dabf7, red #ff6b6b, pink #f783ac, green #40c057, violet #9775fa.
+  Map greyscale filter also darkened to brightness(0.88).
 - Across layers, lines are drawn ordered by level, so busy paths are on top regardless of type.
 - "Other" is shown as "Other (All)" via `ActivityTypeDisplay.ToDisplayName()` (Web); stored value stays `Other`.
 

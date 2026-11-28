@@ -11,15 +11,15 @@ public class HeatColorTests
     [Fact]
     public void Combined_scale_starts_yellow_and_ends_dark_red()
     {
-        Assert.Equal("#ffe600", _palette.Combined.GetColor(0, Levels));
+        Assert.Equal("#ffd000", _palette.Combined.GetColor(0, Levels));
         Assert.Equal("#9b0000", _palette.Combined.GetColor(Levels - 1, Levels));
     }
 
     [Theory]
-    [InlineData(ActivityType.Cycling, "#74c0fc")] // light blue
-    [InlineData(ActivityType.Running, "#ff8a80")] // light red
-    [InlineData(ActivityType.Walking, "#faa2c1")] // light pink
-    [InlineData(ActivityType.Hiking, "#69db7c")]  // light green
+    [InlineData(ActivityType.Cycling, "#4dabf7")] // light blue
+    [InlineData(ActivityType.Running, "#ff6b6b")] // light red
+    [InlineData(ActivityType.Walking, "#f783ac")] // light pink
+    [InlineData(ActivityType.Hiking, "#40c057")]  // light green
     public void Type_scales_start_with_a_light_shade_of_their_hue(ActivityType type, string expected) =>
         Assert.Equal(expected, _palette.ForType(type).GetColor(0, Levels));
 

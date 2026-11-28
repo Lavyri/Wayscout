@@ -9,19 +9,17 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
 {
     private IJSObjectReference? _module;
 
-    public async Task InitializeAsync(ElementReference container)
+    public async Task InitializeAsync(ElementReference container, bool localNames)
     {
         _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/heatmapView.js");
-        await _module.InvokeVoidAsync("init", container);
+        await _module.InvokeVoidAsync("init", container, localNames);
     }
+
+    public async Task SetLocalNamesAsync(bool localNames) =>
+        await Module.InvokeVoidAsync("setLocalNames", localNames);
 
     public async Task RenderAsync(IReadOnlyList<HeatLayer> layers, bool fitToData)
     {
-        if (_module is null)
-        {
-            throw new InvalidOperationException("Call InitializeAsync first.");
-        }
-
         // One multi-polyline per colour keeps the number of Leaflet layers small. Ordered by level across
         // all layers, so the busiest paths are drawn last (on top) whatever their activity type.
         var groups = layers
@@ -36,8 +34,11 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
                 group.Select(x => x.Points.SelectMany(p => new[] { p.Latitude, p.Longitude }).ToArray()).ToArray()))
             .ToArray();
 
-        await _module.InvokeVoidAsync("render", groups, fitToData);
+        await Module.InvokeVoidAsync("render", groups, fitToData);
     }
+
+    private IJSObjectReference Module =>
+        _module ?? throw new InvalidOperationException("Call InitializeAsync first.");
 
     public async ValueTask DisposeAsync()
     {

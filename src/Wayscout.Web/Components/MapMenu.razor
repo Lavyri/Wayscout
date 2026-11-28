@@ -42,6 +42,15 @@
             }
         </section>
 
+        <section>
+            <h2>Map</h2>
+            <label class="toggle">
+                <input type="checkbox" checked="@LocalNames"
+                       @onchange="e => OnLocalNamesChanged.InvokeAsync(e.Value is true)" />
+                <span>Local names</span>
+            </label>
+        </section>
+
         @if (TypeCounts.Count > 0)
         {
             <section>
@@ -112,6 +121,9 @@
 
     [Parameter] public bool ColorByType { get; set; }
 
+    /// <summary>Place names in the local language; English otherwise.</summary>
+    [Parameter] public bool LocalNames { get; set; }
+
     [Parameter] public bool IsBusy { get; set; }
 
     [Parameter] public string? Status { get; set; }
@@ -119,6 +131,8 @@
     [Parameter] public EventCallback<ActivityType> OnToggleType { get; set; }
 
     [Parameter] public EventCallback<bool> OnColorByTypeChanged { get; set; }
+
+    [Parameter] public EventCallback<bool> OnLocalNamesChanged { get; set; }
 
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 

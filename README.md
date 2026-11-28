@@ -9,6 +9,7 @@ Paths you used once are yellow; the more often you used them, the darker they ge
 - **Color by activity type** (checkbox in the menu): each type gets its own heatmap in its own colour, from light
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.
+- **Map labels** are in English by default; tick **Local names** in the menu to see names in the local language.
 - **No login.** Everything stays in your browser (IndexedDB). "Delete all data" in the menu removes it.
 
 ## Run
@@ -57,5 +58,6 @@ The app is a standalone Blazor WebAssembly app: `dotnet publish src/Wayscout.Web
 - **Apple Health** has no web API (HealthKit only works inside native iOS apps), so it can't be imported from directly.
 - **Cookies** hold only ~4 KB each, too little for GPS tracks, so IndexedDB is used instead (same privacy model:
   per browser, no account).
-- Map tiles come from `tile.openstreetmap.org`; for heavy production use, see the
-  [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and consider another tile provider.
+- The base map is OpenStreetMap data as vector tiles from [OpenFreeMap](https://openfreemap.org) (free, no API key),
+  rendered with MapLibre GL inside Leaflet. Vector tiles carry every name variant (`name`, `name:en`, …), which is what
+  makes the English/local switch possible; the standard OSM raster tiles only show local names.

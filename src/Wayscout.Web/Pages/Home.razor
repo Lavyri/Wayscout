@@ -13,10 +13,12 @@
          SelectedTypes="_selectedTypes"
          Layers="_layers"
          ColorByType="@(_colorMode == HeatColorMode.ByActivityType)"
+         LocalNames="_localNames"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
          OnColorByTypeChanged="SetColorByTypeAsync"
+         OnLocalNamesChanged="SetLocalNamesAsync"
          OnImport="ImportAsync"
          OnClearAll="ClearAllAsync" />
 
@@ -34,6 +36,7 @@
     private readonly HashSet<ActivityType> _selectedTypes = [.. Enum.GetValues<ActivityType>()];
     private IReadOnlyList<HeatLayer> _layers = [];
     private HeatColorMode _colorMode = HeatColorMode.Combined;
+    private bool _localNames;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;
@@ -47,7 +50,7 @@
 
         await RunBusyAsync("Loading activities…", async () =>
         {
-            await MapView.InitializeAsync(_mapContainer);
+            await MapView.InitializeAsync(_mapContainer, _localNames);
             SetActivities(await Repository.GetAllAsync());
             await RenderHeatmapAsync(fitToData: true);
         });
@@ -67,6 +70,19 @@
     {
         _colorMode = colorByType ? HeatColorMode.ByActivityType : HeatColorMode.Combined;
         return RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private async Task SetLocalNamesAsync(bool localNames)
+    {
+        _localNames = localNames;
+        try
+        {
+            await MapView.SetLocalNamesAsync(localNames);
+        }
+        catch (JSException ex)
+        {
+            _status = $"Could not change map labels: {ex.Message}";
+        }
     }
 
     private Task ImportAsync(ImportRequest request) => RunBusyAsync("Importing…", async () =>

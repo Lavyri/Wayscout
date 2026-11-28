@@ -1,15 +1,53 @@
 // Thin Leaflet wrapper. The heatmap itself (counts, levels, colours) is computed in C#.
+// Base map: OpenFreeMap vector tiles (OpenStreetMap data) rendered by MapLibre inside Leaflet,
+// so the label language can be switched without changing tiles.
+const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+const ATTRIBUTION =
+    '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> ' +
+    '&copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> ' +
+    'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+// English where OSM has an English (or latin) name, otherwise the local name.
+const ENGLISH_LABEL = ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]];
+const LOCAL_LABEL = ["get", "name"];
+
 let map;
 let heatLayer;
+let baseMap;
+let baseStyleReady = false;
+let useLocalNames = false;
 
-export function init(element) {
+export function init(element, localNames) {
+    useLocalNames = localNames;
     map = L.map(element, { zoomControl: false, preferCanvas: true }).setView([50.5, 10], 5);
     L.control.zoom({ position: "topright" }).addTo(map);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+
+    const baseLayer = L.maplibreGL({ style: STYLE_URL, attribution: ATTRIBUTION }).addTo(map);
+    baseMap = baseLayer.getMaplibreMap();
+    baseMap.on("style.load", () => {
+        baseStyleReady = true;
+        applyLabelLanguage();
+    });
+
     heatLayer = L.layerGroup().addTo(map);
+}
+
+export function setLocalNames(localNames) {
+    useLocalNames = localNames;
+    if (baseStyleReady) {
+        applyLabelLanguage();
+    }
+}
+
+function applyLabelLanguage() {
+    const label = useLocalNames ? LOCAL_LABEL : ENGLISH_LABEL;
+    for (const layer of baseMap.getStyle().layers) {
+        const field = layer.type === "symbol" ? layer.layout?.["text-field"] : undefined;
+        // Only place/street names; road shields (route numbers) keep their own field.
+        if (field && JSON.stringify(field).includes('"name')) {
+            baseMap.setLayoutProperty(layer.id, "text-field", label);
+        }
+    }
 }
 
 // groups: [{ color: "#rrggbb", lines: [[lat, lon, lat, lon, ...], ...] }], ordered coolest first.

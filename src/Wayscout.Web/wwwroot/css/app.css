@@ -22,7 +22,7 @@ body {
 
 /* Grey base map, so the yellow-to-red heat stands out from OSM's own coloured roads. */
 .leaflet-tile-pane {
-    filter: grayscale(1) contrast(0.9) brightness(0.92);
+    filter: grayscale(1) contrast(0.9) brightness(0.88);
 }
 
 #blazor-error-ui {

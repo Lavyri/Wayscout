@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Bugs/Blazor WebAssembly exception messages show resource keys.md",
+                "file": "Features/Wayscout heatmap app.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Blazor WebAssembly exception messages show resource keys"
+              "title": "Wayscout heatmap app"
             }
           }
         ]
@@ -203,7 +203,11 @@
   },
   "active": "5603879a29f771e8",
   "lastOpenFiles": [
+    "Knowledge/Switchable map label language with OpenFreeMap in Leaflet.md",
+    "Knowledge/Switchable map label language with OpenFreeMap in Leaflet.md.tmp.23148.40d4e61c5fb7",
+    "Knowledge",
     "Bugs/Blazor JS interop splits a typed array into separate arguments.md",
+    "Bugs/Blazor WebAssembly exception messages show resource keys.md",
     "Features/Wayscout heatmap app.md",
     "CLAUDE.md",
     "Welcome.md"
