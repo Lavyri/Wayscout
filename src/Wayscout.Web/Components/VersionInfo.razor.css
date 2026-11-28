@@ -1,0 +1,42 @@
+.version-info {
+    position: absolute;
+    right: 10px;
+    bottom: 26px; /* above Leaflet's attribution line */
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.info-toggle {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--ui-bg);
+    box-shadow: var(--ui-shadow);
+    color: var(--ui-text);
+    font: italic 600 15px/26px Georgia, "Times New Roman", serif;
+    cursor: pointer;
+}
+
+    .info-toggle:hover {
+        background: #f3f4f6;
+    }
+
+.version-panel {
+    padding: 6px 10px;
+    border-radius: var(--ui-radius);
+    background: var(--ui-bg);
+    box-shadow: var(--ui-shadow);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.version-number {
+    margin-left: 6px;
+    color: var(--ui-muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}

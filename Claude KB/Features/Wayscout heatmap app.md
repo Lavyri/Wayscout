@@ -73,3 +73,13 @@ Checked, no issue: no HTML/eval sinks (Blazor escapes text, names never rendered
 `dotnet list package --vulnerable` clean, no PDBs/config in publish output, workflow has no PR-triggered runs.
 Accepted/not fixable on Pages: no CSP/frame-ancestors headers (meta CSP would need a per-build hash of Blazor's inline
 importmap), shared `lavyri.github.io` origin, tile requests reveal viewed areas to OpenFreeMap.
+
+## Version display (added 2026-11-28)
+- `Components/VersionInfo.razor`: "i" button bottom-right on the map (above Leaflet's attribution), toggles
+  "Wayscout Version x". Reads `AssemblyInformationalVersionAttribute` of the Web assembly.
+- csproj default `<Version>0.0.0-dev</Version>` + `IncludeSourceRevisionInInformationalVersion=false` (otherwise
+  .NET appends `+<commit sha>`). Workflow publishes with `-p:Version="1.0.${DEPLOY_NUMBER}"`, `DEPLOY_NUMBER` =
+  `github.run_number`; a `-p:` global property overrides the csproj value.
+- Decision: deploy count = run number of the deploy workflow. When added there had been exactly 2 runs (both
+  successful pushes to main, checked via the public Actions API), so the next deploy is 1.0.3. Caveat: failed runs
+  also consume a number; re-runs keep theirs.

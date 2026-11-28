@@ -8,6 +8,9 @@
     <StaticWebAssetSpaFallbackEnabled>true</StaticWebAssetSpaFallbackEnabled>
     <!-- BL0016: JS interop failures are handled centrally in Pages/Home.razor (RunBusyAsync), not per call. -->
     <NoWarn>$(NoWarn);BL0016</NoWarn>
+    <!-- Shown by the info button. The deploy workflow overrides it with 1.0.<deploy number>. -->
+    <Version>0.0.0-dev</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,0 +1,24 @@
+@* Small "i" button in the map's bottom-right corner that reveals the app version. *@
+@using System.Reflection
+
+<div class="version-info">
+    @if (_isOpen)
+    {
+        <div id="version-info-panel" class="version-panel" role="status">
+            Wayscout <span class="version-number">Version @Version</span>
+        </div>
+    }
+    <button type="button" class="info-toggle" aria-label="About Wayscout" aria-expanded="@_isOpen"
+            aria-controls="version-info-panel" title="About Wayscout" @onclick="() => _isOpen = !_isOpen">
+        i
+    </button>
+</div>
+
+@code {
+    private bool _isOpen;
+
+    /// <summary>Set at build time (csproj default, or 1.0.&lt;deploy number&gt; by the deploy workflow).</summary>
+    private static readonly string Version =
+        typeof(VersionInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? "unknown";
+}
