@@ -20,6 +20,8 @@
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
          OnToggleYear="ToggleYearAsync"
+         OnSetAllTypes="SetAllTypesAsync"
+         OnSetAllYears="SetAllYearsAsync"
          OnColorByTypeChanged="SetColorByTypeAsync"
          OnLocalNamesChanged="SetLocalNamesAsync"
          OnImport="ImportAsync"
@@ -92,6 +94,34 @@
         }
 
         await RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private Task SetAllTypesAsync(bool selected)
+    {
+        if (selected)
+        {
+            _selectedTypes.UnionWith(Enum.GetValues<ActivityType>());
+        }
+        else
+        {
+            _selectedTypes.Clear();
+        }
+
+        return RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private Task SetAllYearsAsync(bool selected)
+    {
+        if (selected)
+        {
+            _hiddenYears.Clear();
+        }
+        else
+        {
+            _hiddenYears.UnionWith(_yearCounts.Select(y => y.Key));
+        }
+
+        return RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
     }
 
     private Task SetColorByTypeAsync(bool colorByType)

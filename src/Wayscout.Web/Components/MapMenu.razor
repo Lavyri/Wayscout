@@ -28,6 +28,13 @@
             else
             {
                 <ul class="filter-list">
+                    <li class="select-all">
+                        <label>
+                            <input type="checkbox" checked="@AllTypesSelected"
+                                   @onchange="() => OnSetAllTypes.InvokeAsync(!AllTypesSelected)" />
+                            <span class="type-name">All</span>
+                        </label>
+                    </li>
                     @foreach (var (type, count) in TypeCounts)
                     {
                         <li>
@@ -48,6 +55,13 @@
             <section>
                 <h2>Years</h2>
                 <ul class="filter-list">
+                    <li class="select-all">
+                        <label>
+                            <input type="checkbox" checked="@AllYearsSelected"
+                                   @onchange="() => OnSetAllYears.InvokeAsync(!AllYearsSelected)" />
+                            <span class="type-name">All</span>
+                        </label>
+                    </li>
                     @foreach (var (year, count) in YearCounts)
                     {
                         <li>
@@ -156,6 +170,12 @@
 
     [Parameter] public EventCallback<int?> OnToggleYear { get; set; }
 
+    /// <summary>Raised by the "All" checkbox: <c>true</c> selects every type, <c>false</c> none.</summary>
+    [Parameter] public EventCallback<bool> OnSetAllTypes { get; set; }
+
+    /// <summary>Raised by the "All" checkbox: <c>true</c> shows every year, <c>false</c> none.</summary>
+    [Parameter] public EventCallback<bool> OnSetAllYears { get; set; }
+
     [Parameter] public EventCallback<bool> OnColorByTypeChanged { get; set; }
 
     [Parameter] public EventCallback<bool> OnLocalNamesChanged { get; set; }
@@ -163,6 +183,10 @@
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 
     [Parameter] public EventCallback OnClearAll { get; set; }
+
+    private bool AllTypesSelected => TypeCounts.Keys.All(SelectedTypes.Contains);
+
+    private bool AllYearsSelected => !YearCounts.Any(y => HiddenYears.Contains(y.Key));
 
     private string Accept => string.Join(",", ImportService.SupportedExtensions);
 

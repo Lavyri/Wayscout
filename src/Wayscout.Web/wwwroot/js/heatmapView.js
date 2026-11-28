@@ -1,7 +1,8 @@
 // Thin Leaflet wrapper. The heatmap itself (counts, levels, colours) is computed in C#.
-// Base map: OpenFreeMap vector tiles (OpenStreetMap data) rendered by MapLibre inside Leaflet,
-// so the label language can be switched without changing tiles.
-const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+// Base map: OpenFreeMap vector tiles (OpenStreetMap data) rendered by MapLibre inside Leaflet with our own
+// "basic" style (baseMapStyle.js), so the label language can be switched without changing tiles.
+import { createBaseMapStyle } from "./baseMapStyle.js";
+
 const ATTRIBUTION =
     '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> ' +
     '&copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> ' +
@@ -25,7 +26,7 @@ export function init(element, localNames) {
     map = L.map(element, { zoomControl: false, preferCanvas: true }).setView([50.5, 10], 5);
     L.control.zoom({ position: "topright" }).addTo(map);
 
-    const baseLayer = L.maplibreGL({ style: STYLE_URL, attribution: ATTRIBUTION }).addTo(map);
+    const baseLayer = L.maplibreGL({ style: createBaseMapStyle(), attribution: ATTRIBUTION }).addTo(map);
     baseMap = baseLayer.getMaplibreMap();
     baseMap.on("style.load", () => {
         baseStyleReady = true;

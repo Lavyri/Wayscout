@@ -32,6 +32,13 @@ gl.on("style.load", () => { /* set text-field on symbol layers */ });
 - `map.getLayoutProperty(id, "text-field")` **throws** for layers without layout (e.g. background). Read
   `layer.layout?.["text-field"]` from `getStyle().layers` and filter `layer.type === "symbol"` instead.
 - Vector tiles load noticeably slower than raster on first view; the map is blank for a few seconds.
+- `maplibre-gl-leaflet` 0.1.x **ignores the `attribution` option**: it builds the Leaflet attribution from the
+  style's sources (`source.attribution`, filled from the TileJSON once its metadata loads). With an own style object
+  the credit therefore appears a moment after load, not immediately.
+- An own style can be passed as an object (`style: createBaseMapStyle()`); source `{ type: "vector", url: "https://tiles.openfreemap.org/planet" }`.
+- **Testing in the Claude browser pane:** while the pane is hidden, MapLibre inside Leaflet may not paint tiles
+  (only the background colour) until the map is moved/zoomed. A blank map there is not necessarily a style bug:
+  probe the style in a throwaway `new maplibregl.Map(...)` and check `queryRenderedFeatures()` layer ids.
 - SRI hashes for unpkg files can be computed in the browser on the unpkg origin:
   `crypto.subtle.digest("SHA-384", await (await fetch(url)).arrayBuffer())` -> base64.
 
