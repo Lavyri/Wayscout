@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Wayscout logo: "W" plus an "S" drawn as a route in the heat colours (yellow = once, red = often). -->
+  <defs>
+    <linearGradient id="heat" gradientUnits="userSpaceOnUse" x1="0" y1="17" x2="0" y2="47">
+      <stop offset="0" stop-color="#ffd000" />
+      <stop offset="0.5" stop-color="#f76707" />
+      <stop offset="1" stop-color="#c92a2a" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="13" fill="#1f2a37" />
+  <polyline points="7,19 13.5,45 20.5,27 27.5,45 33.5,19" fill="none" stroke="#ffffff" stroke-width="5"
+            stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M55 21 C51 15 39 15 39.5 24 C40 31 56 30 56 39.5 C56 48 44 49.5 39 43.5" fill="none" stroke="url(#heat)"
+        stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="55" cy="21" r="3.6" fill="#ffd000" stroke="#1f2a37" stroke-width="1.5" />
+  <circle cx="39" cy="43.5" r="3.6" fill="#c92a2a" stroke="#ffffff" stroke-width="1.5" />
+</svg>
