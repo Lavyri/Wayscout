@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Wayscout.Core/Wayscout.Core.csproj" />
+    <Project Path="src/Wayscout.Web/Wayscout.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Wayscout.Core.Tests/Wayscout.Core.Tests.csproj" />
+  </Folder>
+</Solution>
