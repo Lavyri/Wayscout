@@ -1,0 +1,42 @@
+---
+date: 2026-11-28
+project: Wayscout
+tags: [feature, blazor, leaflet, heatmap, gpx, indexeddb]
+---
+
+# Wayscout heatmap app
+
+Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap on OSM (Leaflet).
+Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS interop), `tests/Wayscout.Core.Tests`.
+
+## Key decisions and why
+- **Standalone Blazor WASM, no backend**: storage is client-side anyway and no login is wanted -> static hosting.
+- **IndexedDB instead of cookies** (user's choice): cookies are ~4 KB each / ~80 KB per site, GPX tracks are 100 KB-MBs.
+- **GPX only for now** (user's choice). Apple Health has no web API (HealthKit is native iOS only); the Health app's
+  `export.zip` contains `workout-routes/*.gpx` and would be the way to add it. Strava would need OAuth + a backend
+  for the client secret. Extension point: `IActivityImporter`.
+- **Missing type in GPX**: user picks a fallback type in the import menu (default Other). Parser maps keywords
+  (`bik`, `ride`, `run`, ...) and old Strava numeric codes (1, 4, 9, 10).
+- **Line-based heat** (user's choice), see below.
+- Leaflet loaded from unpkg with SRI; OSM tiles greyscaled via CSS so OSM's own yellow/orange roads don't clash with the heat.
+
+## Heat algorithm (non-obvious parts)
+1. Count distinct activities per ~25 m Web Mercator grid cell (rasterise each segment at half-cell steps).
+2. Colour each track piece by its midpoint cell count. **Problem found:** where two paths cross, the junction cell
+   counts both -> hot dots and an inflated max (legend said 10x when nothing was used 10x).
+   **Fix:** morphological opening (sliding min, then max, radius 3 pieces) on the counts along each track. Removes
+   spikes shorter than the window, keeps long shared stretches at full value. MaxCount is taken *after* smoothing.
+3. Log-scale levels (8) so one very busy road doesn't make everything else yellow.
+4. Pieces merged into polylines per level; drawn as one multi-polyline per level, coolest first (hot on top).
+
+## Gotchas hit
+- Dedupe fingerprint must be computed **after** track simplification, since stored tracks are simplified.
+- Razor: a `string` component parameter written without `@` (`Status="_status"`) is a literal string.
+- The `<InputFile>` must stay in the DOM while files are read (menu is hidden with `hidden`, not `@if`).
+- [[Blazor JS interop splits a typed array into separate arguments]]
+- [[Blazor WebAssembly exception messages show resource keys]]
+- .NET 11 analyzer BL0016 (unguarded JS interop) suppressed in the Web csproj; errors handled in `Home.RunBusyAsync`.
+
+## Testing in the browser pane
+No file chooser there: build `File` objects in JS, put them into a `DataTransfer`, assign to
+`input[type=file].files` and dispatch `change`. Blazor's `InputFile` picks that up.

@@ -1,2 +1,55 @@
 # Wayscout
-Heatmap and general map stuff
+
+Interactive heatmap of your own routes (cycling, running, walking, …) on OpenStreetMap.
+Paths you used once are yellow; the more often you used them, the darker they get, up to deep red.
+
+- **Import** GPX files (several at once). Files without an activity type get the type chosen in the menu.
+- **Filter** by activity type; the heat is recomputed for the visible activities only.
+- **No login.** Everything stays in your browser (IndexedDB). "Delete all data" in the menu removes it.
+
+## Run
+
+Requires the .NET 11 SDK.
+
+```powershell
+dotnet run --project src/Wayscout.Web --launch-profile http
+```
+
+Then open http://localhost:5084. Tests: `dotnet test`.
+
+The app is a standalone Blazor WebAssembly app: `dotnet publish src/Wayscout.Web -c Release` produces static files
+(`bin/Release/net11.0/publish/wwwroot`) that can be hosted anywhere, no server code needed.
+
+## Structure
+
+| Project | Responsibility |
+|---|---|
+| `src/Wayscout.Core` | Domain model, file import, heatmap computation. No UI or browser dependencies; unit-tested. |
+| `src/Wayscout.Web` | Blazor WebAssembly UI, IndexedDB storage and the Leaflet map (thin JS interop in `wwwroot/js`). |
+| `tests/Wayscout.Core.Tests` | xUnit tests for the core. |
+
+### How the heatmap works (`HeatmapBuilder`)
+
+1. The map is split into ~25 m grid cells; each cell counts how many *different* activities passed through it
+   (riding the same street twice in one activity counts once).
+2. Each piece of a track takes the count of its cell. Counts are smoothed along the track, so crossing a busy road
+   at a junction does not create a hot spot.
+3. Counts are mapped to 8 levels on a log scale (so one very busy road doesn't make everything else yellow) and
+   consecutive pieces of the same level are merged into polylines. Colours come from `YellowToRedColorScale`.
+
+## Extending
+
+| To add… | Do this |
+|---|---|
+| A file format (FIT, TCX, …) | Implement `IActivityImporter` and register it in `Program.cs`. The import service and file picker pick it up automatically. |
+| A data source (Strava API, …) | Produce `Activity` objects and save them with `IActivityRepository`. |
+| An activity type | Add it to `ActivityType` and, if needed, a keyword in `ActivityTypeParser`. |
+| Another colour scheme or storage | Implement `IHeatColorScale` / `IActivityRepository` and swap the registration. |
+
+## Notes
+
+- **Apple Health** has no web API (HealthKit only works inside native iOS apps), so it can't be imported from directly.
+- **Cookies** hold only ~4 KB each, too little for GPS tracks, so IndexedDB is used instead (same privacy model:
+  per browser, no account).
+- Map tiles come from `tile.openstreetmap.org`; for heavy production use, see the
+  [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and consider another tile provider.

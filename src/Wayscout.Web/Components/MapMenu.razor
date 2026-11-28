@@ -1,0 +1,120 @@
+@* Top-left button that expands into the filter + import menu. Pure presentation: all actions are raised as events. *@
+@inject IHeatColorScale ColorScale
+@inject HeatmapOptions HeatmapOptions
+@inject ActivityImportService ImportService
+
+<div class="map-menu">
+    <button type="button" class="menu-toggle" aria-expanded="@_isOpen" aria-controls="map-menu-panel"
+            title="@(_isOpen ? "Close menu" : "Open menu")" @onclick="() => _isOpen = !_isOpen">
+        @if (_isOpen)
+        {
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        }
+        else
+        {
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        }
+    </button>
+
+    @* Hidden with CSS rather than removed: the browser file references die with the <input>. *@
+    <div id="map-menu-panel" class="menu-panel" hidden="@(!_isOpen)">
+        <h1>Wayscout</h1>
+
+        <section>
+            <h2>Activities</h2>
+            @if (TypeCounts.Count == 0)
+            {
+                <p class="hint">No activities yet. Import GPX files below.</p>
+            }
+            else
+            {
+                <ul class="type-filter">
+                    @foreach (var (type, count) in TypeCounts)
+                    {
+                        <li>
+                            <label>
+                                <input type="checkbox" checked="@SelectedTypes.Contains(type)"
+                                       @onchange="() => OnToggleType.InvokeAsync(type)" />
+                                <span class="type-name">@type</span>
+                                <span class="type-count">@count</span>
+                            </label>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        @if (MaxCount > 0)
+        {
+            <section>
+                <h2>Heat</h2>
+                <div class="legend-bar" style="background: linear-gradient(to right, @LegendGradient)"></div>
+                <div class="legend-labels">
+                    <span>1×</span>
+                    <span>@(MaxCount)× travelled</span>
+                </div>
+            </section>
+        }
+
+        <section>
+            <h2>Import</h2>
+            <label class="field">
+                <span>Type for files without one</span>
+                <select @bind="_fallbackType" disabled="@IsBusy">
+                    @foreach (var type in Enum.GetValues<ActivityType>())
+                    {
+                        <option value="@type">@type</option>
+                    }
+                </select>
+            </label>
+            <label class="button primary @(IsBusy ? "disabled" : null)">
+                <InputFile OnChange="HandleFilesSelected" multiple accept="@Accept" disabled="@IsBusy" />
+                Choose GPX files…
+            </label>
+            @if (!string.IsNullOrEmpty(Status))
+            {
+                <p class="status" role="status">@Status</p>
+            }
+        </section>
+
+        @if (TypeCounts.Count > 0)
+        {
+            <section>
+                <button type="button" class="button danger" disabled="@IsBusy" @onclick="OnClearAll">Delete all data</button>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private bool _isOpen;
+    private ActivityType _fallbackType = ActivityType.Other;
+
+    /// <summary>Number of stored activities per type (only types that occur).</summary>
+    [Parameter, EditorRequired] public IReadOnlyDictionary<ActivityType, int> TypeCounts { get; set; } = default!;
+
+    [Parameter, EditorRequired] public IReadOnlySet<ActivityType> SelectedTypes { get; set; } = default!;
+
+    /// <summary>Highest overlap count in the current heatmap, used for the legend.</summary>
+    [Parameter] public int MaxCount { get; set; }
+
+    [Parameter] public bool IsBusy { get; set; }
+
+    [Parameter] public string? Status { get; set; }
+
+    [Parameter] public EventCallback<ActivityType> OnToggleType { get; set; }
+
+    [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
+
+    [Parameter] public EventCallback OnClearAll { get; set; }
+
+    private const int MaxFilesPerImport = 1000;
+
+    private string Accept => string.Join(",", ImportService.SupportedExtensions);
+
+    private string LegendGradient => string.Join(", ",
+        Enumerable.Range(0, HeatmapOptions.LevelCount).Select(l => ColorScale.GetColor(l, HeatmapOptions.LevelCount)));
+
+    private Task HandleFilesSelected(InputFileChangeEventArgs e) =>
+        OnImport.InvokeAsync(new ImportRequest(e.GetMultipleFiles(MaxFilesPerImport), _fallbackType));
+}

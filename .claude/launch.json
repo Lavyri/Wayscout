@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "wayscout-web",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Wayscout.Web", "--launch-profile", "http"],
+      "port": 5084
+    }
+  ]
+}

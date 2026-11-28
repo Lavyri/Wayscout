@@ -1,0 +1,144 @@
+﻿@page "/"
+@inject IActivityRepository Repository
+@inject ActivityImportService ImportService
+@inject IHeatmapBuilder HeatmapBuilder
+@inject IMapView MapView
+@inject IJSRuntime JS
+
+<PageTitle>Wayscout</PageTitle>
+
+<div class="map" @ref="_mapContainer"></div>
+
+<MapMenu TypeCounts="_typeCounts"
+         SelectedTypes="_selectedTypes"
+         MaxCount="_maxCount"
+         IsBusy="_isBusy"
+         Status="@_status"
+         OnToggleType="ToggleTypeAsync"
+         OnImport="ImportAsync"
+         OnClearAll="ClearAllAsync" />
+
+@if (_isBusy)
+{
+    <div class="busy-indicator" role="status">@_busyText</div>
+}
+
+@code {
+    private const long MaxFileSizeBytes = 100 * 1024 * 1024;
+
+    private ElementReference _mapContainer;
+    private IReadOnlyList<Activity> _activities = [];
+    private IReadOnlyDictionary<ActivityType, int> _typeCounts = new Dictionary<ActivityType, int>();
+    private readonly HashSet<ActivityType> _selectedTypes = [.. Enum.GetValues<ActivityType>()];
+    private int _maxCount;
+    private bool _isBusy;
+    private string _busyText = "";
+    private string? _status;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await RunBusyAsync("Loading activities…", async () =>
+        {
+            await MapView.InitializeAsync(_mapContainer);
+            SetActivities(await Repository.GetAllAsync());
+            await RenderHeatmapAsync(fitToData: true);
+        });
+    }
+
+    private async Task ToggleTypeAsync(ActivityType type)
+    {
+        if (!_selectedTypes.Remove(type))
+        {
+            _selectedTypes.Add(type);
+        }
+
+        await RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private Task ImportAsync(ImportRequest request) => RunBusyAsync("Importing…", async () =>
+    {
+        var files = request.Files.Select(f => new ImportFile(f.Name, () => f.OpenReadStream(MaxFileSizeBytes)));
+        var summary = await ImportService.ImportAsync(files, request.FallbackType, _activities);
+
+        if (summary.Imported.Count > 0)
+        {
+            await Repository.AddAsync(summary.Imported.ToList());
+            SetActivities([.. _activities, .. summary.Imported]);
+            _selectedTypes.UnionWith(summary.Imported.Select(a => a.Type));
+            await RenderHeatmapAsync(fitToData: true);
+        }
+
+        _status = DescribeImport(summary);
+    });
+
+    private Task ClearAllAsync() => RunBusyAsync("Deleting…", async () =>
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Delete all imported activities from this browser?"))
+        {
+            return;
+        }
+
+        await Repository.ClearAsync();
+        SetActivities([]);
+        await RenderHeatmapAsync(fitToData: false);
+        _status = "All data deleted.";
+    });
+
+    private void SetActivities(IReadOnlyList<Activity> activities)
+    {
+        _activities = activities;
+        _typeCounts = activities
+            .GroupBy(a => a.Type)
+            .OrderBy(g => g.Key)
+            .ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    private async Task RenderHeatmapAsync(bool fitToData)
+    {
+        var heatmap = HeatmapBuilder.Build(_activities.Where(a => _selectedTypes.Contains(a.Type)));
+        _maxCount = heatmap.MaxCount;
+        await MapView.RenderAsync(heatmap, fitToData);
+    }
+
+    // Shows the busy indicator and lets the browser paint it before the (single-threaded) work starts.
+    private async Task RunBusyAsync(string text, Func<Task> work)
+    {
+        _isBusy = true;
+        _busyText = text;
+        StateHasChanged();
+        await Task.Delay(1);
+
+        try
+        {
+            await work();
+        }
+        catch (Exception ex)
+        {
+            _status = $"Something went wrong: {ex.Message}";
+        }
+        finally
+        {
+            _isBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private static string DescribeImport(ImportSummary summary)
+    {
+        var parts = new List<string> { $"Imported {summary.Imported.Count} {Plural(summary.Imported.Count, "activity", "activities")}." };
+        if (summary.DuplicatesSkipped > 0)
+        {
+            parts.Add($"{summary.DuplicatesSkipped} already imported, skipped.");
+        }
+
+        parts.AddRange(summary.Failures.Select(f => $"{f.FileName}: {f.Reason}"));
+        return string.Join(" ", parts);
+    }
+
+    private static string Plural(int count, string one, string many) => count == 1 ? one : many;
+}
