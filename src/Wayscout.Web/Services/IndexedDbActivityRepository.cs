@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
 using Wayscout.Core.Activities;
 using Wayscout.Core.Geo;
@@ -14,9 +13,9 @@ public sealed class IndexedDbActivityRepository(IJSRuntime js) : IActivityReposi
     public async Task<IReadOnlyList<Activity>> GetAllAsync()
     {
         var module = await _module.Value;
-        // Records are read one by one, so a single malformed record cannot hide all the others.
-        var records = await module.InvokeAsync<JsonElement[]>("getAll");
-        return records.Select(Deserialize).Select(ToActivity).OfType<Activity>().OrderByDescending(a => a.StartTime).ToList();
+        // activityStore.js only passes well-typed records; the codec drops invalid points.
+        var stored = await module.InvokeAsync<StoredActivity[]>("getAll");
+        return stored.Select(ToActivity).OfType<Activity>().OrderByDescending(a => a.StartTime).ToList();
     }
 
     public async Task AddAsync(IReadOnlyCollection<Activity> activities)
@@ -41,62 +40,24 @@ public sealed class IndexedDbActivityRepository(IJSRuntime js) : IActivityReposi
         }
     }
 
-    // Storage format: type as text (robust against enum changes), points as flat [lat, lon, ...] arrays.
-    // Coordinates are nullable: JavaScript turns NaN/Infinity into null when the data crosses into .NET.
-    private sealed record StoredActivity(Guid Id, string? Name, string? Type, DateTimeOffset? StartTime, double?[]?[]? Segments);
+    // Type as text (robust against enum changes); coordinates binary (see CoordinateCodec), sent without JSON encoding.
+    private sealed record StoredActivity(
+        Guid Id, string? Name, string? Type, DateTimeOffset? StartTime, byte[]? Coordinates, int[]? SegmentLengths);
 
-    private static StoredActivity? Deserialize(JsonElement record)
+    private static StoredActivity ToStored(Activity a)
     {
-        try
-        {
-            return record.Deserialize<StoredActivity>(JsonSerializerOptions.Web);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        var (data, lengths) = CoordinateCodec.Encode(a.Segments);
+        return new StoredActivity(a.Id, a.Name, a.Type.ToString(), a.StartTime, data, lengths);
     }
 
-    private static StoredActivity ToStored(Activity a) => new(
-        a.Id,
-        a.Name,
-        a.Type.ToString(),
-        a.StartTime,
-        a.Segments.Select(s => s.SelectMany(p => new double?[] { p.Latitude, p.Longitude }).ToArray()).ToArray());
-
-    // Stored data is not trusted: anything on this origin (or dev tools) can write to IndexedDB.
-    // Unknown types become Other, invalid points are dropped, and activities without a line are skipped.
-    private static Activity? ToActivity(StoredActivity? s)
+    private static Activity? ToActivity(StoredActivity s)
     {
-        if (s?.Segments is null)
-        {
-            return null;
-        }
-
-        var segments = s.Segments
-            .Select(ToPoints)
-            .Where(points => points.Count >= 2)
-            .ToList();
-
+        var segments = CoordinateCodec.Decode(s.Coordinates ?? [], s.SegmentLengths ?? []);
         return segments.Count == 0 ? null : new Activity(
             s.Id,
             s.Name ?? "",
             Enum.TryParse<ActivityType>(s.Type, out var type) && Enum.IsDefined(type) ? type : ActivityType.Other,
             s.StartTime,
             segments);
-    }
-
-    private static IReadOnlyList<GeoPoint> ToPoints(double?[]? flat)
-    {
-        var points = new List<GeoPoint>();
-        for (var i = 0; i + 1 < (flat?.Length ?? 0); i += 2)
-        {
-            if (flat![i] is { } lat && flat[i + 1] is { } lon && GeoMath.IsOnMap(new GeoPoint(lat, lon)))
-            {
-                points.Add(new GeoPoint(lat, lon));
-            }
-        }
-
-        return points;
     }
 }

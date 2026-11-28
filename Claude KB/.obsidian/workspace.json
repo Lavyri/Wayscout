@@ -203,6 +203,7 @@
   },
   "active": "5603879a29f771e8",
   "lastOpenFiles": [
+    "Knowledge/Blazor WebAssembly JS interop is slow for large number arrays.md",
     "Features/Wayscout heatmap app.md",
     "Bugs/One malformed IndexedDB record broke loading all activities.md",
     "Bugs/Crafted GPX near the poles froze the heatmap.md",
