@@ -45,6 +45,16 @@ Data imported on the live site is stored in that browser for `lavyri.github.io`,
 | `src/Wayscout.Web` | Blazor WebAssembly UI, IndexedDB storage and the Leaflet map (thin JS interop in `wwwroot/js`). |
 | `tests/Wayscout.Core.Tests` | xUnit tests for the core. |
 
+### Performance notes
+
+- Track coordinates are stored and passed between JavaScript and .NET as **binary** (`CoordinateCodec`: Int32
+  microdegrees, ~0.1 m), never as JSON number arrays, which WebAssembly parses very slowly. Data saved by older
+  versions is converted automatically on first load.
+- At startup the map first moves to your routes and waits (max. 2 s) until the base map is drawn; only then the
+  heatmap is computed, so the map is visible early even though .NET shares the page's single thread.
+- Measured with 300 activities / ~1M points (Release build): heatmap visible after ~4.8 s instead of ~27 s,
+  base map after ~2.3 s instead of ~41 s, filter changes ~1.6 s instead of ~15 s.
+
 ### How the heatmap works (`HeatmapBuilder`)
 
 1. The map is split into ~25 m grid cells; each cell counts how many *different* activities passed through it

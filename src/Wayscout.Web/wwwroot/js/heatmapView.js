@@ -11,6 +11,9 @@ const ATTRIBUTION =
 const ENGLISH_LABEL = ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]];
 const LOCAL_LABEL = ["get", "name"];
 
+// Heavy work (heatmap) waits until the base map has drawn, but never longer than this.
+const BASE_MAP_WAIT_MS = 2000;
+
 let map;
 let heatLayer;
 let baseMap;
@@ -32,6 +35,19 @@ export function init(element, localNames) {
     heatLayer = L.layerGroup().addTo(map);
 }
 
+export function showArea(south, west, north, east) {
+    map.fitBounds([[south, west], [north, east]], { padding: [30, 30], animate: false });
+}
+
+// .NET runs on the page's only thread: starting the heatmap only after the base map has drawn (or the timeout)
+// means the map shows up first instead of after all the work.
+export function whenBaseMapDrawn() {
+    return new Promise(resolve => {
+        setTimeout(resolve, BASE_MAP_WAIT_MS);
+        requestAnimationFrame(() => baseMap.loaded() && !baseMap.isMoving() ? resolve() : baseMap.once("idle", resolve));
+    });
+}
+
 export function setLocalNames(localNames) {
     useLocalNames = localNames;
     if (baseStyleReady) {
@@ -50,14 +66,15 @@ function applyLabelLanguage() {
     }
 }
 
-// groups: [{ color: "#rrggbb", lines: [[lat, lon, lat, lon, ...], ...] }], ordered coolest first.
+// groups: [{ color: "#rrggbb", coordinates: Uint8Array, lineLengths: number[] }], ordered coolest first.
+// coordinates are little-endian Int32 microdegrees (lat, lon, ...), see CoordinateCodec in C#.
 export function render(groups, fitToData) {
     heatLayer.clearLayers();
     const renderer = L.canvas({ padding: 0.5 });
     const bounds = L.latLngBounds([]);
 
     for (const group of groups) {
-        const latLngs = group.lines.map(toLatLngs);
+        const latLngs = toLatLngs(group.coordinates, group.lineLengths);
         const polyline = L.polyline(latLngs, {
             color: group.color,
             weight: 3,
@@ -75,10 +92,21 @@ export function render(groups, fitToData) {
     }
 }
 
-function toLatLngs(flat) {
-    const points = new Array(flat.length / 2);
-    for (let i = 0; i < flat.length; i += 2) {
-        points[i / 2] = [flat[i], flat[i + 1]];
+// Builds Leaflet LatLng objects directly, so Leaflet does not have to convert arrays again.
+function toLatLngs(bytes, lineLengths) {
+    const ints = bytes.byteOffset % 4 === 0
+        ? new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2)
+        : new Int32Array(bytes.slice().buffer);
+    const lines = new Array(lineLengths.length);
+    let i = 0;
+
+    for (let l = 0; l < lineLengths.length; l++) {
+        const points = new Array(lineLengths[l]);
+        for (let p = 0; p < points.length; p++, i += 2) {
+            points[p] = new L.LatLng(ints[i] / 1e6, ints[i + 1] / 1e6);
+        }
+        lines[l] = points;
     }
-    return points;
+
+    return lines;
 }

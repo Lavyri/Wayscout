@@ -51,11 +51,21 @@
             return;
         }
 
-        await RunBusyAsync("Loading activities…", async () =>
+        await RunBusyAsync("Loading map…", async () =>
         {
             await MapView.InitializeAsync(_mapContainer, _localNames);
+            await ShowProgressAsync("Loading activities…");
             SetActivities(await Repository.GetAllAsync());
-            await RenderHeatmapAsync(fitToData: true);
+
+            // Show the right area first, and let the base map draw it before the heatmap work blocks the page.
+            if (GeoBounds.Of(_activities) is { } area)
+            {
+                await MapView.ShowAreaAsync(area);
+            }
+
+            await ShowProgressAsync("Loading map…");
+            await MapView.WaitForBaseMapAsync();
+            await RenderHeatmapAsync(fitToData: false);
         });
     }
 
@@ -134,7 +144,10 @@
 
     private async Task RenderHeatmapAsync(bool fitToData)
     {
-        _layers = HeatLayerBuilder.Build(_activities.Where(a => _selectedTypes.Contains(a.Type)), _colorMode);
+        var visible = _activities.Where(a => _selectedTypes.Contains(a.Type)).ToList();
+        await ShowProgressAsync($"Building heatmap ({visible.Count} {Plural(visible.Count, "activity", "activities")})…");
+        _layers = HeatLayerBuilder.Build(visible, _colorMode);
+        await ShowProgressAsync("Drawing…");
         await MapView.RenderAsync(_layers, fitToData);
     }
 
@@ -142,9 +155,7 @@
     private async Task RunBusyAsync(string text, Func<Task> work)
     {
         _isBusy = true;
-        _busyText = text;
-        StateHasChanged();
-        await Task.Delay(1);
+        await ShowProgressAsync(text);
 
         try
         {
@@ -160,6 +171,19 @@
             StateHasChanged();
         }
     }
+
+    /// <summary>
+    /// Updates the progress text and gives the browser a frame to paint it (and the base map). .NET runs on the
+    /// page's only thread, so without this pause nothing on screen changes until all work is done.
+    /// </summary>
+    private async Task ShowProgressAsync(string text)
+    {
+        _busyText = text;
+        StateHasChanged();
+        await Task.Delay(FramePauseMs);
+    }
+
+    private const int FramePauseMs = 20;
 
     private static string DescribeImport(ImportSummary summary)
     {
