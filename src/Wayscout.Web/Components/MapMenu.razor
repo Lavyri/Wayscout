@@ -1,4 +1,5 @@
 @* Top-left button that expands into the filter + import menu. Pure presentation: all actions are raised as events. *@
+@using System.Globalization
 @inject ActivityImportService ImportService
 
 <div class="map-menu">
@@ -26,7 +27,7 @@
             }
             else
             {
-                <ul class="type-filter">
+                <ul class="filter-list">
                     @foreach (var (type, count) in TypeCounts)
                     {
                         <li>
@@ -41,6 +42,25 @@
                 </ul>
             }
         </section>
+
+        @if (YearCounts.Count > 0)
+        {
+            <section>
+                <h2>Years</h2>
+                <ul class="filter-list">
+                    @foreach (var (year, count) in YearCounts)
+                    {
+                        <li>
+                            <label>
+                                <input type="checkbox" checked="@(!HiddenYears.Contains(year))"
+                                       @onchange="() => OnToggleYear.InvokeAsync(year)" />
+                                <span class="type-name">@(year?.ToString(CultureInfo.InvariantCulture) ?? "No date") (@count)</span>
+                            </label>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
 
         <section>
             <h2>Map</h2>
@@ -114,6 +134,12 @@
 
     [Parameter, EditorRequired] public IReadOnlySet<ActivityType> SelectedTypes { get; set; } = default!;
 
+    /// <summary>Number of stored activities per start year, newest first; <c>null</c> = no start time.</summary>
+    [Parameter] public IReadOnlyList<KeyValuePair<int?, int>> YearCounts { get; set; } = [];
+
+    /// <summary>Unchecked years. Stored as the hidden ones, so years of newly imported activities show up checked.</summary>
+    [Parameter] public IReadOnlySet<int?> HiddenYears { get; set; } = new HashSet<int?>();
+
     /// <summary>Heat layers currently drawn on the map, one legend row each.</summary>
     [Parameter] public IReadOnlyList<HeatLayer> Layers { get; set; } = [];
 
@@ -127,6 +153,8 @@
     [Parameter] public string? Status { get; set; }
 
     [Parameter] public EventCallback<ActivityType> OnToggleType { get; set; }
+
+    [Parameter] public EventCallback<int?> OnToggleYear { get; set; }
 
     [Parameter] public EventCallback<bool> OnColorByTypeChanged { get; set; }
 

@@ -6,6 +6,8 @@ Paths you used once are yellow; the more often you used them, the darker they ge
 - **Import** GPX and FIT files (several at once; FIT is the binary format of Garmin, Wahoo and most bike computers). Files without an activity type get the type chosen in the menu.
 - **Filter** by activity type; the heat is recomputed for the visible activities only. "Other (All)" holds
   everything that isn't cycling, running, walking or hiking.
+- **Filter by year**: one checkbox per start year, newest first, with the number of activities, e.g. `2025 (7)`.
+  Activities without a start time are listed as "No date". Combines with the type filter.
 - **Color by activity type** (checkbox in the menu): each type gets its own heatmap in its own colour, from light
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.

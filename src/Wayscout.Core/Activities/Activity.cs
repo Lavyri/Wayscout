@@ -12,6 +12,12 @@ public sealed record Activity(
 {
     public int PointCount => Segments.Sum(s => s.Count);
 
+    /// <summary>
+    /// Year of the start in UTC, or <c>null</c> without a start time. UTC because stored start times come back
+    /// as UTC: using the file's own offset could move an activity to another year after a reload.
+    /// </summary>
+    public int? Year => StartTime?.UtcDateTime.Year;
+
     /// <summary>Identifies the same recording when it is imported twice.</summary>
     public string Fingerprint
     {

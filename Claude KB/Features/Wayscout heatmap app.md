@@ -25,6 +25,16 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 - Base map switched from OSM raster tiles to OpenFreeMap vector tiles for the English/local label switch, see
   [[Switchable map label language with OpenFreeMap in Leaflet]].
 
+## Year filter (added 2026-11-28)
+- "Years" section in the menu: one checkbox per start year, label `2025 (7)` (format given by the user), newest
+  first, "No date (n)" last for activities without a start time. Counts are totals, independent of the type filter
+  (same as the type counts). Visible = selected type AND year not hidden.
+- `Activity.Year` uses **UTC**: IndexedDB stores start times as UTC ISO strings (`activityStore.js` sanitises them),
+  so taking the file's own offset would move a New Year's Eve activity to another year after a reload.
+- Home keeps the **hidden** years (`HashSet<int?>`), not the selected ones: years are open-ended, so new years show
+  up checked; importing re-shows the imported activities' years (like types). Selection is not persisted.
+- CSS list class renamed `.type-filter` -> `.filter-list` (shared by both filters).
+
 ## FIT import (added 2026-11-28)
 - `Import/FitActivityImporter.cs`: own minimal decoder, **not** Garmin's FIT SDK (keeps the WASM download small and
   every read bounds-checked like the GPX path). Decodes only record (20: lat/lon semicircles, timestamp 253),
