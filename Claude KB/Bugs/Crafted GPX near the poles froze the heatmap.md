@@ -18,7 +18,8 @@ stretches by 1/cos(lat): 20 degrees of longitude at 89.99 deg is only ~390 m on 
 
 ## Fix
 - `GeoMath.IsOnMap`: finite values, |lat| <= 85.05112878 (Web Mercator limit, the map can't show more), |lon| <= 180.
-  Used by the GPX importer **and** when loading stored data (legacy/poisoned records).
+  Used by the GPX importer **and** by `CoordinateCodec.Decode` when stored data is loaded, so legacy or poisoned
+  records are cleaned too (the JS conversion of old records only checks |lat| <= 90; .NET drops the rest).
 - `HeatmapBuilder`: samples per piece clamped to 512 (valid data needs < 470), non-finite lengths -> 1 sample.
 - Regression tests in `tests/Wayscout.Core.Tests/AbuseResistanceTests.cs`.
 

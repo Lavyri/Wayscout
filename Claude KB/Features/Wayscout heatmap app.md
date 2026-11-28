@@ -6,8 +6,11 @@ tags: [feature, blazor, leaflet, heatmap, gpx, indexeddb]
 
 # Wayscout heatmap app
 
-Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap on OSM (Leaflet).
+Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap. Map: Leaflet for the
+heat lines, base map = OpenFreeMap vector tiles (OSM data) rendered by MapLibre inside Leaflet.
 Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS interop), `tests/Wayscout.Core.Tests`.
+Live: https://lavyri.github.io/Wayscout/. Git: all work is committed directly on `develop` (user's choice, no
+feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 
 ## Key decisions and why
 - **Standalone Blazor WASM, no backend**: storage is client-side anyway and no login is wanted -> static hosting.
@@ -81,8 +84,11 @@ importmap), shared `lavyri.github.io` origin, tile requests reveal viewed areas 
   .NET appends `+<commit sha>`). Workflow publishes with `-p:Version="1.0.${DEPLOY_NUMBER}"`, `DEPLOY_NUMBER` =
   `github.run_number`; a `-p:` global property overrides the csproj value.
 - Decision: deploy count = run number of the deploy workflow. When added there had been exactly 2 runs (both
-  successful pushes to main, checked via the public Actions API), so the next deploy is 1.0.3. Caveat: failed runs
-  also consume a number; re-runs keep theirs.
+  successful pushes to main, checked via the public Actions API). Caveat: failed runs also consume a number;
+  re-runs keep theirs.
+- Deploy history (all successful): 1.0.1 first deploy, 1.0.2 security fixes, 1.0.3 version display,
+  1.0.4 performance work (binary storage/transfer). Check with
+  `curl -s https://api.github.com/repos/Lavyri/Wayscout/actions/runs` (public, no auth needed).
 
 ## Performance (2026-11-28)
 Measured with 300 synthetic activities / ~1M points, Release build served like Pages, timing via temporary
