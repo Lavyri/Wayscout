@@ -8,10 +8,12 @@ Paths you used once are yellow; the more often you used them, the darker they ge
   everything that isn't cycling, running, walking or hiking.
 - **Filter by year**: one checkbox per start year, newest first, with the number of activities, e.g. `2025 (7)`.
   Activities without a start time are listed as "No date". Combines with the type filter.
+- Both filters have an **All** checkbox at the top to select or deselect every entry at once.
 - **Color by activity type** (checkbox in the menu): each type gets its own heatmap in its own colour, from light
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.
 - **Map labels** are in English by default; tick **Local names** in the menu to see names in the local language.
+- **Grey map** (menu): shows the base map in greyscale, so the heat colours stand out more.
 - **Version:** the small **i** in the bottom-right corner of the map shows the deployed version.
 - **No login.** Everything stays in your browser (IndexedDB). "Delete all data" in the menu removes it.
 
@@ -85,3 +87,5 @@ Data imported on the live site is stored in that browser for `lavyri.github.io`,
 - The base map is OpenStreetMap data as vector tiles from [OpenFreeMap](https://openfreemap.org) (free, no API key),
   rendered with MapLibre GL inside Leaflet. Vector tiles carry every name variant (`name`, `name:en`, …), which is what
   makes the English/local switch possible; the standard OSM raster tiles only show local names.
+- The map style (`wwwroot/js/baseMapStyle.js`) is Wayscout's own, modelled on the calm look of MapTiler Basic
+  (beige land, soft green woods, light blue water, white roads). MapTiler's own style would need an API key.

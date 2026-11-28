@@ -21,7 +21,7 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 - **Missing type in GPX**: user picks a fallback type in the import menu (default Other). Parser maps keywords
   (`bik`, `ride`, `run`, ...) and old Strava numeric codes (1, 4, 9, 10).
 - **Line-based heat** (user's choice), see below.
-- Leaflet loaded from unpkg with SRI; base map greyscaled via CSS (`.leaflet-tile-pane` filter) so its coloured roads don't clash with the heat.
+- Leaflet loaded from unpkg with SRI. Base map was greyscaled via CSS until 2026-11-28; now an own coloured style, see "Base map style".
 - Base map switched from OSM raster tiles to OpenFreeMap vector tiles for the English/local label switch, see
   [[Switchable map label language with OpenFreeMap in Leaflet]].
 
@@ -34,6 +34,28 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 - Home keeps the **hidden** years (`HashSet<int?>`), not the selected ones: years are open-ended, so new years show
   up checked; importing re-shows the imported activities' years (like types). Selection is not persisted.
 - CSS list class renamed `.type-filter` -> `.filter-list` (shared by both filters).
+- "All" checkbox at the top of both lists (`li.select-all`, separator line): checked only when every listed entry
+  is selected; clicking it selects all if any is off, otherwise none. "None" for types clears `_selectedTypes`
+  (all-enum set restored on "all"); for years it hides every listed year.
+- Checkboxes are green via `accent-color: var(--ui-check)` (#2f9e44, white checkmark); buttons keep the orange accent.
+- User reported bullet dots before the checkboxes after the class rename; not reproducible in the browser pane
+  (computed `list-style: none`). Likely a stale scoped-CSS bundle (old `.type-filter` rules + new markup). Bullets
+  now also suppressed on `li` / `li::marker`; user confirmed gone after a hard reload (so not proven which of the two fixed it).
+
+## Base map style (added 2026-11-28)
+- User wanted the look of **MapTiler Basic**. MapTiler's hosted style needs an API key (and a key in a static site
+  is public), so instead `wwwroot/js/baseMapStyle.js` is an **own MapLibre style written from scratch** in that look
+  (beige land hsl(47,26%,88%), green woods/parks hsl(82,46%,72%) at partial opacity, water hsl(205,56%,73%), white
+  roads with a thin casing only on motorway/trunk/primary, grey labels with white halo, Noto Sans) on the same free
+  OpenFreeMap tiles (both use the OpenMapTiles schema). No sprite: no icons/road shields.
+- CSS greyscale filter kept as an option (user's request): "Grey map" checkbox in the Map section, off by default,
+  not persisted. Class `map-grey` goes on a wrapper `<div class="map-frame">` (`display: contents`), **not** on the
+  map div: Leaflet adds its own classes to the map element and a Blazor-bound `class` there would overwrite them.
+  Rule in `app.css`: `.map-grey .leaflet-tile-pane { filter: grayscale(1) contrast(0.9) brightness(0.88) }`.
+- Coloured map is the default. Heat colours unchanged; the yellow 1x lines are less striking
+  on beige than on grey but still readable (checked over Dresden). If contrast becomes a complaint: dark casing under heat lines.
+- Glyphs: `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` ("Noto Sans Regular/Bold/Italic").
+- Label language switch keeps working: it rewrites every symbol layer whose `text-field` mentions `name`.
 
 ## FIT import (added 2026-11-28)
 - `Import/FitActivityImporter.cs`: own minimal decoder, **not** Garmin's FIT SDK (keeps the WASM download small and

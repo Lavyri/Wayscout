@@ -88,6 +88,21 @@ section {
     list-style: none;
 }
 
+    /* Also on the items, so no bullet appears even if the list's own rule is missing (e.g. a stale stylesheet). */
+    .filter-list li {
+        list-style: none;
+    }
+
+        .filter-list li::marker {
+            content: none;
+        }
+
+    .filter-list .select-all {
+        margin-bottom: 2px;
+        padding-bottom: 2px;
+        border-bottom: 1px solid var(--ui-border);
+    }
+
     .filter-list label {
         display: flex;
         align-items: center;
@@ -97,7 +112,7 @@ section {
     }
 
     .filter-list input {
-        accent-color: var(--ui-accent);
+        accent-color: var(--ui-check);
         margin: 0;
     }
 
@@ -119,7 +134,7 @@ section {
 }
 
     .toggle input {
-        accent-color: var(--ui-accent);
+        accent-color: var(--ui-check);
         margin: 0;
     }
 

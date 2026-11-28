@@ -7,7 +7,10 @@
 
 <PageTitle>Wayscout</PageTitle>
 
-<div class="map" @ref="_mapContainer"></div>
+@* The grey class sits on a wrapper: Leaflet adds its own classes to the map element, which Blazor would overwrite. *@
+<div class="map-frame @(_greyMap ? "map-grey" : null)">
+    <div class="map" @ref="_mapContainer"></div>
+</div>
 
 <MapMenu TypeCounts="_typeCounts"
          SelectedTypes="_selectedTypes"
@@ -16,12 +19,16 @@
          Layers="_layers"
          ColorByType="@(_colorMode == HeatColorMode.ByActivityType)"
          LocalNames="_localNames"
+         GreyMap="_greyMap"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
          OnToggleYear="ToggleYearAsync"
+         OnSetAllTypes="SetAllTypesAsync"
+         OnSetAllYears="SetAllYearsAsync"
          OnColorByTypeChanged="SetColorByTypeAsync"
          OnLocalNamesChanged="SetLocalNamesAsync"
+         OnGreyMapChanged="grey => _greyMap = grey"
          OnImport="ImportAsync"
          OnClearAll="ClearAllAsync" />
 
@@ -45,6 +52,7 @@
     private IReadOnlyList<HeatLayer> _layers = [];
     private HeatColorMode _colorMode = HeatColorMode.Combined;
     private bool _localNames;
+    private bool _greyMap;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;
@@ -92,6 +100,34 @@
         }
 
         await RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private Task SetAllTypesAsync(bool selected)
+    {
+        if (selected)
+        {
+            _selectedTypes.UnionWith(Enum.GetValues<ActivityType>());
+        }
+        else
+        {
+            _selectedTypes.Clear();
+        }
+
+        return RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private Task SetAllYearsAsync(bool selected)
+    {
+        if (selected)
+        {
+            _hiddenYears.Clear();
+        }
+        else
+        {
+            _hiddenYears.UnionWith(_yearCounts.Select(y => y.Key));
+        }
+
+        return RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
     }
 
     private Task SetColorByTypeAsync(bool colorByType)
