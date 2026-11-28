@@ -34,7 +34,10 @@ jobs:
         run: dotnet test --configuration Release
 
       - name: Publish
-        run: dotnet publish src/Wayscout.Web --configuration Release --output publish
+        env:
+          # Run number of this workflow = number of deploys from main (re-runs keep their number).
+          DEPLOY_NUMBER: ${{ github.run_number }}
+        run: dotnet publish src/Wayscout.Web --configuration Release --output publish -p:Version="1.0.${DEPLOY_NUMBER}"
 
       - name: Prepare for GitHub Pages
         working-directory: publish/wwwroot

@@ -10,6 +10,7 @@ Paths you used once are yellow; the more often you used them, the darker they ge
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.
 - **Map labels** are in English by default; tick **Local names** in the menu to see names in the local language.
+- **Version:** the small **i** in the bottom-right corner of the map shows the deployed version.
 - **No login.** Everything stays in your browser (IndexedDB). "Delete all data" in the menu removes it.
 
 ## Run
@@ -30,7 +31,9 @@ The app is a standalone Blazor WebAssembly app: `dotnet publish src/Wayscout.Web
 Every push to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml): tests, publish,
 then deploy to GitHub Pages at https://lavyri.github.io/Wayscout/ (it can also be started by hand under Actions).
 The workflow sets `<base href>` to `/Wayscout/`, adds `404.html` and `.nojekyll` (otherwise `_framework/` is hidden)
-and drops the precompressed `.br`/`.gz` files, which Pages doesn't use. Requires Settings -> Pages -> Source = GitHub Actions.
+and drops the precompressed `.br`/`.gz` files, which Pages doesn't use.
+Each deploy is versioned `1.0.<n>`, where `n` is the workflow's run number, i.e. the number of deploys so far
+(a failed run still uses up its number; re-running a run keeps it). Local builds show `0.0.0-dev`. Requires Settings -> Pages -> Source = GitHub Actions.
 
 Data imported on the live site is stored in that browser for `lavyri.github.io`, separate from local runs.
 
