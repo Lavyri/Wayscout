@@ -22,7 +22,7 @@
             <h2>Activities</h2>
             @if (TypeCounts.Count == 0)
             {
-                <p class="hint">No activities yet. Import GPX files below.</p>
+                <p class="hint">No activities yet. Import GPX or FIT files below.</p>
             }
             else
             {
@@ -90,7 +90,7 @@
             </label>
             <label class="button primary @(IsBusy ? "disabled" : null)">
                 <InputFile OnChange="HandleFilesSelected" multiple accept="@Accept" disabled="@IsBusy" />
-                Choose GPX files…
+                Choose GPX or FIT files…
             </label>
             @if (!string.IsNullOrEmpty(Status))
             {

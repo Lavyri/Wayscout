@@ -12,6 +12,7 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 // Import: register one IActivityImporter per supported file format.
 builder.Services.AddSingleton<IActivityImporter, GpxActivityImporter>();
+builder.Services.AddSingleton<IActivityImporter, FitActivityImporter>();
 builder.Services.AddSingleton<ActivityImportService>();
 
 // Heatmap

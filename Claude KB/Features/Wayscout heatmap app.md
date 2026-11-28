@@ -1,7 +1,7 @@
 ---
 date: 2026-11-28
 project: Wayscout
-tags: [feature, blazor, leaflet, heatmap, gpx, indexeddb]
+tags: [feature, blazor, leaflet, heatmap, gpx, fit, indexeddb]
 ---
 
 # Wayscout heatmap app
@@ -15,7 +15,7 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 ## Key decisions and why
 - **Standalone Blazor WASM, no backend**: storage is client-side anyway and no login is wanted -> static hosting.
 - **IndexedDB instead of cookies** (user's choice): cookies are ~4 KB each / ~80 KB per site, GPX tracks are 100 KB-MBs.
-- **GPX only for now** (user's choice). Apple Health has no web API (HealthKit is native iOS only); the Health app's
+- **GPX first** (user's choice), **FIT added 2026-11-28** (see below). Apple Health has no web API (HealthKit is native iOS only); the Health app's
   `export.zip` contains `workout-routes/*.gpx` and would be the way to add it. Strava would need OAuth + a backend
   for the client secret. Extension point: `IActivityImporter`.
 - **Missing type in GPX**: user picks a fallback type in the import menu (default Other). Parser maps keywords
@@ -24,6 +24,18 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 - Leaflet loaded from unpkg with SRI; base map greyscaled via CSS (`.leaflet-tile-pane` filter) so its coloured roads don't clash with the heat.
 - Base map switched from OSM raster tiles to OpenFreeMap vector tiles for the English/local label switch, see
   [[Switchable map label language with OpenFreeMap in Leaflet]].
+
+## FIT import (added 2026-11-28)
+- `Import/FitActivityImporter.cs`: own minimal decoder, **not** Garmin's FIT SDK (keeps the WASM download small and
+  every read bounds-checked like the GPX path). Decodes only record (20: lat/lon semicircles, timestamp 253),
+  event (21: timer stop/stop_all -> new segment), session (18: start_time 2, sport 5), sport (12) and file_id (0: time_created 4).
+- Lenient on purpose: CRCs not checked; data size 0 or past the end -> read to end and keep complete messages
+  (devices that die mid-ride leave truncated files). Chained FIT files -> one activity each ("name (1)", "name (2)").
+  Handles big-endian definitions, developer fields (skipped by size) and compressed-timestamp headers.
+- No name in FIT -> file name. Sport map: 1 running, 2/21 cycling/e-bike, 11 walking, 17 hiking, else fallback type.
+- Buffers the stream with `CopyToAsync` first: Blazor's browser file stream only supports async reads.
+- Tests build FIT bytes with `tests/.../FitTestData.cs` (incl. a random-bytes fuzz test); browser check: build the
+  bytes in JS and inject via `DataTransfer` (see "Testing in the browser pane").
 
 ## Heat algorithm (non-obvious parts)
 1. Count distinct activities per ~25 m Web Mercator grid cell (rasterise each segment at half-cell steps).
