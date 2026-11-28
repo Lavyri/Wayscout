@@ -7,6 +7,14 @@ public static class GeoMath
     private const double MeanEarthRadiusMeters = 6_371_000;
     private const double WebMercatorRadiusMeters = 6_378_137;
 
+    /// <summary>Web Mercator (and so the map) ends here; closer to the poles distances explode towards infinity.</summary>
+    public const double MaxMapLatitude = 85.05112878;
+
+    /// <summary>True for real numbers inside the area the map can show.</summary>
+    public static bool IsOnMap(GeoPoint p) =>
+        double.IsFinite(p.Latitude) && double.IsFinite(p.Longitude) &&
+        Math.Abs(p.Latitude) <= MaxMapLatitude && Math.Abs(p.Longitude) <= 180;
+
     /// <summary>Great-circle distance (haversine).</summary>
     public static double DistanceMeters(GeoPoint a, GeoPoint b)
     {

@@ -98,12 +98,10 @@
             }
         </section>
 
-        @if (TypeCounts.Count > 0)
-        {
-            <section>
-                <button type="button" class="button danger" disabled="@IsBusy" @onclick="OnClearAll">Delete all data</button>
-            </section>
-        }
+        @* Always shown, so stored data that cannot be loaded can still be removed. *@
+        <section>
+            <button type="button" class="button danger" disabled="@IsBusy" @onclick="OnClearAll">Delete all data</button>
+        </section>
     </div>
 </div>
 
@@ -138,13 +136,11 @@
 
     [Parameter] public EventCallback OnClearAll { get; set; }
 
-    private const int MaxFilesPerImport = 1000;
-
     private string Accept => string.Join(",", ImportService.SupportedExtensions);
 
     private static string Gradient(HeatLayer layer) => string.Join(", ",
         Enumerable.Range(0, layer.Heatmap.LevelCount).Select(l => layer.Colors.GetColor(l, layer.Heatmap.LevelCount)));
 
     private Task HandleFilesSelected(InputFileChangeEventArgs e) =>
-        OnImport.InvokeAsync(new ImportRequest(e.GetMultipleFiles(MaxFilesPerImport), _fallbackType));
+        OnImport.InvokeAsync(new ImportRequest(e.GetMultipleFiles(e.FileCount), _fallbackType));
 }

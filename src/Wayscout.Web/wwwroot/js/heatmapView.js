@@ -3,9 +3,9 @@
 // so the label language can be switched without changing tiles.
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 const ATTRIBUTION =
-    '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> ' +
-    '&copy; <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> ' +
-    'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+    '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> ' +
+    '&copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> ' +
+    'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 
 // English where OSM has an English (or latin) name, otherwise the local name.
 const ENGLISH_LABEL = ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]];

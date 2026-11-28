@@ -203,6 +203,9 @@
   },
   "active": "5603879a29f771e8",
   "lastOpenFiles": [
+    "Bugs/One malformed IndexedDB record broke loading all activities.md",
+    "Bugs/Crafted GPX near the poles froze the heatmap.md",
+    "Bugs/Crafted GPX near the poles froze the heatmap.md.tmp.23148.ab821dd67abe",
     "Knowledge/Switchable map label language with OpenFreeMap in Leaflet.md",
     "Knowledge/Switchable map label language with OpenFreeMap in Leaflet.md.tmp.23148.40d4e61c5fb7",
     "Knowledge",

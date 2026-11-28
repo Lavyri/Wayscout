@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using Wayscout.Core.Activities;
+using Wayscout.Core.Geo;
 
 namespace Wayscout.Core.Import;
 
@@ -16,7 +17,15 @@ public sealed class GpxActivityImporter : IActivityImporter
         XDocument document;
         try
         {
-            document = await XDocument.LoadAsync(content, LoadOptions.None, cancellationToken);
+            // GPX never needs a DTD: ignoring it rules out entity bombs and external entities explicitly,
+            // instead of relying on framework defaults.
+            using var reader = XmlReader.Create(content, new XmlReaderSettings
+            {
+                Async = true,
+                DtdProcessing = DtdProcessing.Ignore,
+                XmlResolver = null,
+            });
+            document = await XDocument.LoadAsync(reader, LoadOptions.None, cancellationToken);
         }
         catch (XmlException ex)
         {
@@ -72,8 +81,9 @@ public sealed class GpxActivityImporter : IActivityImporter
     {
         foreach (var point in Children(segment, "trkpt"))
         {
-            if (TryParseDouble(point.Attribute("lat")?.Value, out var lat) && lat is >= -90 and <= 90 &&
-                TryParseDouble(point.Attribute("lon")?.Value, out var lon) && lon is >= -180 and <= 180)
+            if (TryParseDouble(point.Attribute("lat")?.Value, out var lat) &&
+                TryParseDouble(point.Attribute("lon")?.Value, out var lon) &&
+                GeoMath.IsOnMap(new GeoPoint(lat, lon)))
             {
                 yield return new GeoPoint(lat, lon);
             }

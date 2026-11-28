@@ -62,3 +62,14 @@ No file chooser there: build `File` objects in JS, put them into a `DataTransfer
 - Verified locally by applying the same steps to a Release publish and serving it under `/Wayscout/` with
   `python -m http.server` (serves `.wasm` as `application/wasm`): load, JS modules, import and IndexedDB all work.
 - All project sites under `lavyri.github.io` share one origin -> shared IndexedDB namespace (DB name `wayscout`).
+
+## Security review (2026-11-28, after going live)
+Fixed: [[Crafted GPX near the poles froze the heatmap]] (persistent DoS), [[One malformed IndexedDB record broke loading all activities]],
+>1000 selected files crashed the UI (`GetMultipleFiles(max)` throws inside the event handler; limit now checked in Home),
+explicit `DtdProcessing.Ignore` + `XmlResolver = null` (defaults were already safe, tests now guard it),
+workflow least privilege (`permissions: {}`, build job read-only, Pages/OIDC only in deploy job, `persist-credentials: false`,
+repo name via env var), `rel="noopener noreferrer"` on attribution links.
+Checked, no issue: no HTML/eval sinks (Blazor escapes text, names never rendered), SRI on all CDN scripts,
+`dotnet list package --vulnerable` clean, no PDBs/config in publish output, workflow has no PR-triggered runs.
+Accepted/not fixable on Pages: no CSP/frame-ancestors headers (meta CSP would need a per-build hash of Blazor's inline
+importmap), shared `lavyri.github.io` origin, tile requests reveal viewed areas to OpenFreeMap.

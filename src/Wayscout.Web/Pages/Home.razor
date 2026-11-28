@@ -29,6 +29,7 @@
 
 @code {
     private const long MaxFileSizeBytes = 100 * 1024 * 1024;
+    private const int MaxFilesPerImport = 1000;
 
     private ElementReference _mapContainer;
     private IReadOnlyList<Activity> _activities = [];
@@ -87,6 +88,12 @@
 
     private Task ImportAsync(ImportRequest request) => RunBusyAsync("Importing…", async () =>
     {
+        if (request.Files.Count > MaxFilesPerImport)
+        {
+            _status = $"Please import at most {MaxFilesPerImport} files at once ({request.Files.Count} selected).";
+            return;
+        }
+
         var files = request.Files.Select(f => new ImportFile(f.Name, () => f.OpenReadStream(MaxFileSizeBytes)));
         var summary = await ImportService.ImportAsync(files, request.FallbackType, _activities);
 
