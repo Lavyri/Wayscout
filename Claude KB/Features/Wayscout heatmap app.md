@@ -1,18 +1,21 @@
 ---
 date: 2026-11-28
 project: Wayscout
-tags: [feature, blazor, leaflet, heatmap, gpx, indexeddb]
+tags: [feature, blazor, leaflet, heatmap, gpx, fit, indexeddb]
 ---
 
 # Wayscout heatmap app
 
-Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap on OSM (Leaflet).
+Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap. Map: Leaflet for the
+heat lines, base map = OpenFreeMap vector tiles (OSM data) rendered by MapLibre inside Leaflet.
 Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS interop), `tests/Wayscout.Core.Tests`.
+Live: https://lavyri.github.io/Wayscout/. Git: all work is committed directly on `develop` (user's choice, no
+feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
 
 ## Key decisions and why
 - **Standalone Blazor WASM, no backend**: storage is client-side anyway and no login is wanted -> static hosting.
 - **IndexedDB instead of cookies** (user's choice): cookies are ~4 KB each / ~80 KB per site, GPX tracks are 100 KB-MBs.
-- **GPX only for now** (user's choice). Apple Health has no web API (HealthKit is native iOS only); the Health app's
+- **GPX first** (user's choice), **FIT added 2026-11-28** (see below). Apple Health has no web API (HealthKit is native iOS only); the Health app's
   `export.zip` contains `workout-routes/*.gpx` and would be the way to add it. Strava would need OAuth + a backend
   for the client secret. Extension point: `IActivityImporter`.
 - **Missing type in GPX**: user picks a fallback type in the import menu (default Other). Parser maps keywords
@@ -21,6 +24,28 @@ Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS inter
 - Leaflet loaded from unpkg with SRI; base map greyscaled via CSS (`.leaflet-tile-pane` filter) so its coloured roads don't clash with the heat.
 - Base map switched from OSM raster tiles to OpenFreeMap vector tiles for the English/local label switch, see
   [[Switchable map label language with OpenFreeMap in Leaflet]].
+
+## Year filter (added 2026-11-28)
+- "Years" section in the menu: one checkbox per start year, label `2025 (7)` (format given by the user), newest
+  first, "No date (n)" last for activities without a start time. Counts are totals, independent of the type filter
+  (same as the type counts). Visible = selected type AND year not hidden.
+- `Activity.Year` uses **UTC**: IndexedDB stores start times as UTC ISO strings (`activityStore.js` sanitises them),
+  so taking the file's own offset would move a New Year's Eve activity to another year after a reload.
+- Home keeps the **hidden** years (`HashSet<int?>`), not the selected ones: years are open-ended, so new years show
+  up checked; importing re-shows the imported activities' years (like types). Selection is not persisted.
+- CSS list class renamed `.type-filter` -> `.filter-list` (shared by both filters).
+
+## FIT import (added 2026-11-28)
+- `Import/FitActivityImporter.cs`: own minimal decoder, **not** Garmin's FIT SDK (keeps the WASM download small and
+  every read bounds-checked like the GPX path). Decodes only record (20: lat/lon semicircles, timestamp 253),
+  event (21: timer stop/stop_all -> new segment), session (18: start_time 2, sport 5), sport (12) and file_id (0: time_created 4).
+- Lenient on purpose: CRCs not checked; data size 0 or past the end -> read to end and keep complete messages
+  (devices that die mid-ride leave truncated files). Chained FIT files -> one activity each ("name (1)", "name (2)").
+  Handles big-endian definitions, developer fields (skipped by size) and compressed-timestamp headers.
+- No name in FIT -> file name. Sport map: 1 running, 2/21 cycling/e-bike, 11 walking, 17 hiking, else fallback type.
+- Buffers the stream with `CopyToAsync` first: Blazor's browser file stream only supports async reads.
+- Tests build FIT bytes with `tests/.../FitTestData.cs` (incl. a random-bytes fuzz test); browser check: build the
+  bytes in JS and inject via `DataTransfer` (see "Testing in the browser pane").
 
 ## Heat algorithm (non-obvious parts)
 1. Count distinct activities per ~25 m Web Mercator grid cell (rasterise each segment at half-cell steps).
@@ -81,8 +106,11 @@ importmap), shared `lavyri.github.io` origin, tile requests reveal viewed areas 
   .NET appends `+<commit sha>`). Workflow publishes with `-p:Version="1.0.${DEPLOY_NUMBER}"`, `DEPLOY_NUMBER` =
   `github.run_number`; a `-p:` global property overrides the csproj value.
 - Decision: deploy count = run number of the deploy workflow. When added there had been exactly 2 runs (both
-  successful pushes to main, checked via the public Actions API), so the next deploy is 1.0.3. Caveat: failed runs
-  also consume a number; re-runs keep theirs.
+  successful pushes to main, checked via the public Actions API). Caveat: failed runs also consume a number;
+  re-runs keep theirs.
+- Deploy history (all successful): 1.0.1 first deploy, 1.0.2 security fixes, 1.0.3 version display,
+  1.0.4 performance work (binary storage/transfer). Check with
+  `curl -s https://api.github.com/repos/Lavyri/Wayscout/actions/runs` (public, no auth needed).
 
 ## Performance (2026-11-28)
 Measured with 300 synthetic activities / ~1M points, Release build served like Pages, timing via temporary

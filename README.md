@@ -3,9 +3,11 @@
 Interactive heatmap of your own routes (cycling, running, walking, …) on OpenStreetMap.
 Paths you used once are yellow; the more often you used them, the darker they get, up to deep red.
 
-- **Import** GPX files (several at once). Files without an activity type get the type chosen in the menu.
+- **Import** GPX and FIT files (several at once; FIT is the binary format of Garmin, Wahoo and most bike computers). Files without an activity type get the type chosen in the menu.
 - **Filter** by activity type; the heat is recomputed for the visible activities only. "Other (All)" holds
   everything that isn't cycling, running, walking or hiking.
+- **Filter by year**: one checkbox per start year, newest first, with the number of activities, e.g. `2025 (7)`.
+  Activities without a start time are listed as "No date". Combines with the type filter.
 - **Color by activity type** (checkbox in the menu): each type gets its own heatmap in its own colour, from light
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.
@@ -70,7 +72,7 @@ Data imported on the live site is stored in that browser for `lavyri.github.io`,
 
 | To add… | Do this |
 |---|---|
-| A file format (FIT, TCX, …) | Implement `IActivityImporter` and register it in `Program.cs`. The import service and file picker pick it up automatically. |
+| A file format (TCX, …) | Implement `IActivityImporter` and register it in `Program.cs`. The import service and file picker pick it up automatically. |
 | A data source (Strava API, …) | Produce `Activity` objects and save them with `IActivityRepository`. |
 | An activity type | Add it to `ActivityType`, a keyword in `ActivityTypeParser` if needed, and its colours in `DefaultHeatColorPalette`. |
 | Other colours or storage | Implement `IHeatColorPalette` / `IActivityRepository` and swap the registration. |

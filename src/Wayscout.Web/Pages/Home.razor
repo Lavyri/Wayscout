@@ -11,12 +11,15 @@
 
 <MapMenu TypeCounts="_typeCounts"
          SelectedTypes="_selectedTypes"
+         YearCounts="_yearCounts"
+         HiddenYears="_hiddenYears"
          Layers="_layers"
          ColorByType="@(_colorMode == HeatColorMode.ByActivityType)"
          LocalNames="_localNames"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
+         OnToggleYear="ToggleYearAsync"
          OnColorByTypeChanged="SetColorByTypeAsync"
          OnLocalNamesChanged="SetLocalNamesAsync"
          OnImport="ImportAsync"
@@ -37,6 +40,8 @@
     private IReadOnlyList<Activity> _activities = [];
     private IReadOnlyDictionary<ActivityType, int> _typeCounts = new Dictionary<ActivityType, int>();
     private readonly HashSet<ActivityType> _selectedTypes = [.. Enum.GetValues<ActivityType>()];
+    private IReadOnlyList<KeyValuePair<int?, int>> _yearCounts = [];
+    private readonly HashSet<int?> _hiddenYears = [];
     private IReadOnlyList<HeatLayer> _layers = [];
     private HeatColorMode _colorMode = HeatColorMode.Combined;
     private bool _localNames;
@@ -79,6 +84,16 @@
         await RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
     }
 
+    private async Task ToggleYearAsync(int? year)
+    {
+        if (!_hiddenYears.Remove(year))
+        {
+            _hiddenYears.Add(year);
+        }
+
+        await RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
     private Task SetColorByTypeAsync(bool colorByType)
     {
         _colorMode = colorByType ? HeatColorMode.ByActivityType : HeatColorMode.Combined;
@@ -114,6 +129,7 @@
             await Repository.AddAsync(summary.Imported.ToList());
             SetActivities([.. _activities, .. summary.Imported]);
             _selectedTypes.UnionWith(summary.Imported.Select(a => a.Type));
+            _hiddenYears.ExceptWith(summary.Imported.Select(a => a.Year));
             await RenderHeatmapAsync(fitToData: true);
         }
 
@@ -140,11 +156,18 @@
             .GroupBy(a => a.Type)
             .OrderBy(g => g.Key)
             .ToDictionary(g => g.Key, g => g.Count());
+        // Newest first; activities without a start time last.
+        _yearCounts = activities
+            .GroupBy(a => a.Year)
+            .OrderBy(g => g.Key is null)
+            .ThenByDescending(g => g.Key)
+            .Select(g => KeyValuePair.Create(g.Key, g.Count()))
+            .ToList();
     }
 
     private async Task RenderHeatmapAsync(bool fitToData)
     {
-        var visible = _activities.Where(a => _selectedTypes.Contains(a.Type)).ToList();
+        var visible = _activities.Where(a => _selectedTypes.Contains(a.Type) && !_hiddenYears.Contains(a.Year)).ToList();
         await ShowProgressAsync($"Building heatmap ({visible.Count} {Plural(visible.Count, "activity", "activities")})…");
         _layers = HeatLayerBuilder.Build(visible, _colorMode);
         await ShowProgressAsync("Drawing…");

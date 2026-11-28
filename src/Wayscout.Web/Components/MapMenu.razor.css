@@ -82,13 +82,13 @@ section {
     word-break: break-word;
 }
 
-.type-filter {
+.filter-list {
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-    .type-filter label {
+    .filter-list label {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -96,7 +96,7 @@ section {
         cursor: pointer;
     }
 
-    .type-filter input {
+    .filter-list input {
         accent-color: var(--ui-accent);
         margin: 0;
     }
