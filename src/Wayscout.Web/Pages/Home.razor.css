@@ -1,3 +1,7 @@
+.map-frame {
+    display: contents;
+}
+
 .map {
     position: absolute;
     inset: 0;

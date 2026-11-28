@@ -13,6 +13,7 @@ Paths you used once are yellow; the more often you used them, the darker they ge
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.
 - **Map labels** are in English by default; tick **Local names** in the menu to see names in the local language.
+- **Grey map** (menu): shows the base map in greyscale, so the heat colours stand out more.
 - **Version:** the small **i** in the bottom-right corner of the map shows the deployed version.
 - **No login.** Everything stays in your browser (IndexedDB). "Delete all data" in the menu removes it.
 

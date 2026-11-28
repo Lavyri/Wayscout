@@ -48,7 +48,11 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
   (beige land hsl(47,26%,88%), green woods/parks hsl(82,46%,72%) at partial opacity, water hsl(205,56%,73%), white
   roads with a thin casing only on motorway/trunk/primary, grey labels with white halo, Noto Sans) on the same free
   OpenFreeMap tiles (both use the OpenMapTiles schema). No sprite: no icons/road shields.
-- CSS greyscale filter on `.leaflet-tile-pane` removed. Heat colours unchanged; the yellow 1x lines are less striking
+- CSS greyscale filter kept as an option (user's request): "Grey map" checkbox in the Map section, off by default,
+  not persisted. Class `map-grey` goes on a wrapper `<div class="map-frame">` (`display: contents`), **not** on the
+  map div: Leaflet adds its own classes to the map element and a Blazor-bound `class` there would overwrite them.
+  Rule in `app.css`: `.map-grey .leaflet-tile-pane { filter: grayscale(1) contrast(0.9) brightness(0.88) }`.
+- Coloured map is the default. Heat colours unchanged; the yellow 1x lines are less striking
   on beige than on grey but still readable (checked over Dresden). If contrast becomes a complaint: dark casing under heat lines.
 - Glyphs: `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` ("Noto Sans Regular/Bold/Italic").
 - Label language switch keeps working: it rewrites every symbol layer whose `text-field` mentions `name`.

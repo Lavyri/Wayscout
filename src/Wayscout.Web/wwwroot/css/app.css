@@ -21,6 +21,11 @@ body {
     color: var(--ui-text);
 }
 
+/* "Grey map" option: greyscale base map so the heat stands out (heat lines are not in the tile pane). */
+.map-grey .leaflet-tile-pane {
+    filter: grayscale(1) contrast(0.9) brightness(0.88);
+}
+
 #blazor-error-ui {
     color-scheme: light only;
     background: lightyellow;

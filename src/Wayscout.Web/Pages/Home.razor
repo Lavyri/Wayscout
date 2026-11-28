@@ -7,7 +7,10 @@
 
 <PageTitle>Wayscout</PageTitle>
 
-<div class="map" @ref="_mapContainer"></div>
+@* The grey class sits on a wrapper: Leaflet adds its own classes to the map element, which Blazor would overwrite. *@
+<div class="map-frame @(_greyMap ? "map-grey" : null)">
+    <div class="map" @ref="_mapContainer"></div>
+</div>
 
 <MapMenu TypeCounts="_typeCounts"
          SelectedTypes="_selectedTypes"
@@ -16,6 +19,7 @@
          Layers="_layers"
          ColorByType="@(_colorMode == HeatColorMode.ByActivityType)"
          LocalNames="_localNames"
+         GreyMap="_greyMap"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
@@ -24,6 +28,7 @@
          OnSetAllYears="SetAllYearsAsync"
          OnColorByTypeChanged="SetColorByTypeAsync"
          OnLocalNamesChanged="SetLocalNamesAsync"
+         OnGreyMapChanged="grey => _greyMap = grey"
          OnImport="ImportAsync"
          OnClearAll="ClearAllAsync" />
 
@@ -47,6 +52,7 @@
     private IReadOnlyList<HeatLayer> _layers = [];
     private HeatColorMode _colorMode = HeatColorMode.Combined;
     private bool _localNames;
+    private bool _greyMap;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;

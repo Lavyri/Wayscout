@@ -83,6 +83,11 @@
                        @onchange="e => OnLocalNamesChanged.InvokeAsync(e.Value is true)" />
                 <span>Local names</span>
             </label>
+            <label class="toggle">
+                <input type="checkbox" checked="@GreyMap"
+                       @onchange="e => OnGreyMapChanged.InvokeAsync(e.Value is true)" />
+                <span>Grey map</span>
+            </label>
         </section>
 
         @if (TypeCounts.Count > 0)
@@ -162,6 +167,9 @@
     /// <summary>Place names in the local language; English otherwise.</summary>
     [Parameter] public bool LocalNames { get; set; }
 
+    /// <summary>Greyscale base map, so the heat colours stand out more.</summary>
+    [Parameter] public bool GreyMap { get; set; }
+
     [Parameter] public bool IsBusy { get; set; }
 
     [Parameter] public string? Status { get; set; }
@@ -179,6 +187,8 @@
     [Parameter] public EventCallback<bool> OnColorByTypeChanged { get; set; }
 
     [Parameter] public EventCallback<bool> OnLocalNamesChanged { get; set; }
+
+    [Parameter] public EventCallback<bool> OnGreyMapChanged { get; set; }
 
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 
