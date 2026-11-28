@@ -17,7 +17,8 @@ builder.Services.AddSingleton<ActivityImportService>();
 // Heatmap
 builder.Services.AddSingleton(new HeatmapOptions());
 builder.Services.AddSingleton<IHeatmapBuilder, HeatmapBuilder>();
-builder.Services.AddSingleton<IHeatColorScale, YellowToRedColorScale>();
+builder.Services.AddSingleton<IHeatColorPalette, DefaultHeatColorPalette>();
+builder.Services.AddSingleton<HeatLayerBuilder>();
 
 // Browser integration
 builder.Services.AddScoped<IActivityRepository, IndexedDbActivityRepository>();

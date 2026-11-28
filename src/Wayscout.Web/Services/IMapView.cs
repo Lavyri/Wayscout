@@ -8,5 +8,5 @@ public interface IMapView
 {
     Task InitializeAsync(ElementReference container);
 
-    Task RenderAsync(HeatmapResult heatmap, bool fitToData);
+    Task RenderAsync(IReadOnlyList<HeatLayer> layers, bool fitToData);
 }

@@ -27,7 +27,16 @@ Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS inter
    **Fix:** morphological opening (sliding min, then max, radius 3 pieces) on the counts along each track. Removes
    spikes shorter than the window, keeps long shared stretches at full value. MaxCount is taken *after* smoothing.
 3. Log-scale levels (8) so one very busy road doesn't make everything else yellow.
-4. Pieces merged into polylines per level; drawn as one multi-polyline per level, coolest first (hot on top).
+4. Pieces merged into polylines per level; drawn as one multi-polyline per (level, colour), coolest first (hot on top).
+
+## Colour modes (added 2026-11-28)
+- Checkbox "Color by activity type" -> `HeatColorMode.ByActivityType`. `HeatLayerBuilder` then builds **one heatmap
+  per type**, so counts and MaxCount are per type (decision: "how often did I run here", each type uses its full
+  light->dark range). Combined mode = one layer, yellow->red.
+- Hues (user's choice): cycling blue, running red, walking pink, hiking green. Other: violet (my pick, user didn't specify).
+- Light ends must be fairly saturated: pale pink/lavender/mint were nearly invisible on the greyscaled OSM tiles.
+- Across layers, lines are drawn ordered by level, so busy paths are on top regardless of type.
+- "Other" is shown as "Other (All)" via `ActivityTypeDisplay.ToDisplayName()` (Web); stored value stays `Other`.
 
 ## Gotchas hit
 - Dedupe fingerprint must be computed **after** track simplification, since stored tracks are simplified.

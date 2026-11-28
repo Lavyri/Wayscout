@@ -110,6 +110,29 @@ section {
     font-variant-numeric: tabular-nums;
 }
 
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    cursor: pointer;
+}
+
+    .toggle input {
+        accent-color: var(--ui-accent);
+        margin: 0;
+    }
+
+.legend + .legend {
+    margin-top: 10px;
+}
+
+.legend-title {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
 .legend-bar {
     height: 10px;
     border-radius: 5px;

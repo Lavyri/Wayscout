@@ -1,6 +1,4 @@
 @* Top-left button that expands into the filter + import menu. Pure presentation: all actions are raised as events. *@
-@inject IHeatColorScale ColorScale
-@inject HeatmapOptions HeatmapOptions
 @inject ActivityImportService ImportService
 
 <div class="map-menu">
@@ -35,7 +33,7 @@
                             <label>
                                 <input type="checkbox" checked="@SelectedTypes.Contains(type)"
                                        @onchange="() => OnToggleType.InvokeAsync(type)" />
-                                <span class="type-name">@type</span>
+                                <span class="type-name">@type.ToDisplayName()</span>
                                 <span class="type-count">@count</span>
                             </label>
                         </li>
@@ -44,15 +42,29 @@
             }
         </section>
 
-        @if (MaxCount > 0)
+        @if (TypeCounts.Count > 0)
         {
             <section>
                 <h2>Heat</h2>
-                <div class="legend-bar" style="background: linear-gradient(to right, @LegendGradient)"></div>
-                <div class="legend-labels">
-                    <span>1×</span>
-                    <span>@(MaxCount)× travelled</span>
-                </div>
+                <label class="toggle">
+                    <input type="checkbox" checked="@ColorByType" disabled="@IsBusy"
+                           @onchange="e => OnColorByTypeChanged.InvokeAsync(e.Value is true)" />
+                    <span>Color by activity type</span>
+                </label>
+                @foreach (var layer in Layers.Where(l => l.Heatmap.MaxCount > 0))
+                {
+                    <div class="legend">
+                        @if (layer.Type is { } type)
+                        {
+                            <div class="legend-title">@type.ToDisplayName()</div>
+                        }
+                        <div class="legend-bar" style="background: linear-gradient(to right, @Gradient(layer))"></div>
+                        <div class="legend-labels">
+                            <span>1×</span>
+                            <span>@(layer.Heatmap.MaxCount)× travelled</span>
+                        </div>
+                    </div>
+                }
             </section>
         }
 
@@ -63,7 +75,7 @@
                 <select @bind="_fallbackType" disabled="@IsBusy">
                     @foreach (var type in Enum.GetValues<ActivityType>())
                     {
-                        <option value="@type">@type</option>
+                        <option value="@type">@type.ToDisplayName()</option>
                     }
                 </select>
             </label>
@@ -95,14 +107,18 @@
 
     [Parameter, EditorRequired] public IReadOnlySet<ActivityType> SelectedTypes { get; set; } = default!;
 
-    /// <summary>Highest overlap count in the current heatmap, used for the legend.</summary>
-    [Parameter] public int MaxCount { get; set; }
+    /// <summary>Heat layers currently drawn on the map, one legend row each.</summary>
+    [Parameter] public IReadOnlyList<HeatLayer> Layers { get; set; } = [];
+
+    [Parameter] public bool ColorByType { get; set; }
 
     [Parameter] public bool IsBusy { get; set; }
 
     [Parameter] public string? Status { get; set; }
 
     [Parameter] public EventCallback<ActivityType> OnToggleType { get; set; }
+
+    [Parameter] public EventCallback<bool> OnColorByTypeChanged { get; set; }
 
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 
@@ -112,8 +128,8 @@
 
     private string Accept => string.Join(",", ImportService.SupportedExtensions);
 
-    private string LegendGradient => string.Join(", ",
-        Enumerable.Range(0, HeatmapOptions.LevelCount).Select(l => ColorScale.GetColor(l, HeatmapOptions.LevelCount)));
+    private static string Gradient(HeatLayer layer) => string.Join(", ",
+        Enumerable.Range(0, layer.Heatmap.LevelCount).Select(l => layer.Colors.GetColor(l, layer.Heatmap.LevelCount)));
 
     private Task HandleFilesSelected(InputFileChangeEventArgs e) =>
         OnImport.InvokeAsync(new ImportRequest(e.GetMultipleFiles(MaxFilesPerImport), _fallbackType));

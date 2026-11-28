@@ -1,7 +1,7 @@
 ﻿@page "/"
 @inject IActivityRepository Repository
 @inject ActivityImportService ImportService
-@inject IHeatmapBuilder HeatmapBuilder
+@inject HeatLayerBuilder HeatLayerBuilder
 @inject IMapView MapView
 @inject IJSRuntime JS
 
@@ -11,10 +11,12 @@
 
 <MapMenu TypeCounts="_typeCounts"
          SelectedTypes="_selectedTypes"
-         MaxCount="_maxCount"
+         Layers="_layers"
+         ColorByType="@(_colorMode == HeatColorMode.ByActivityType)"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
+         OnColorByTypeChanged="SetColorByTypeAsync"
          OnImport="ImportAsync"
          OnClearAll="ClearAllAsync" />
 
@@ -30,7 +32,8 @@
     private IReadOnlyList<Activity> _activities = [];
     private IReadOnlyDictionary<ActivityType, int> _typeCounts = new Dictionary<ActivityType, int>();
     private readonly HashSet<ActivityType> _selectedTypes = [.. Enum.GetValues<ActivityType>()];
-    private int _maxCount;
+    private IReadOnlyList<HeatLayer> _layers = [];
+    private HeatColorMode _colorMode = HeatColorMode.Combined;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;
@@ -58,6 +61,12 @@
         }
 
         await RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
+    }
+
+    private Task SetColorByTypeAsync(bool colorByType)
+    {
+        _colorMode = colorByType ? HeatColorMode.ByActivityType : HeatColorMode.Combined;
+        return RunBusyAsync("Building heatmap…", () => RenderHeatmapAsync(fitToData: false));
     }
 
     private Task ImportAsync(ImportRequest request) => RunBusyAsync("Importing…", async () =>
@@ -100,9 +109,8 @@
 
     private async Task RenderHeatmapAsync(bool fitToData)
     {
-        var heatmap = HeatmapBuilder.Build(_activities.Where(a => _selectedTypes.Contains(a.Type)));
-        _maxCount = heatmap.MaxCount;
-        await MapView.RenderAsync(heatmap, fitToData);
+        _layers = HeatLayerBuilder.Build(_activities.Where(a => _selectedTypes.Contains(a.Type)), _colorMode);
+        await MapView.RenderAsync(_layers, fitToData);
     }
 
     // Shows the busy indicator and lets the browser paint it before the (single-threaded) work starts.
