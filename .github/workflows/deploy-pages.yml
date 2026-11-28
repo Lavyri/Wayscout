@@ -7,10 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+# Least privilege: nothing by default; each job asks for what it needs.
+permissions: {}
 
 # One deployment at a time; a running deployment is not cancelled.
 concurrency:
@@ -20,8 +18,13 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Restore and tests run third-party package code, so this job gets read access only.
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -35,10 +38,12 @@ jobs:
 
       - name: Prepare for GitHub Pages
         working-directory: publish/wwwroot
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
         run: |
           # The site is served from /<repository>/, not from the domain root.
-          sed -i 's|<base href="/" />|<base href="/${{ github.event.repository.name }}/" />|' index.html
-          grep -q '<base href="/${{ github.event.repository.name }}/" />' index.html
+          sed -i "s|<base href=\"/\" />|<base href=\"/${REPO_NAME}/\" />|" index.html
+          grep -qF "<base href=\"/${REPO_NAME}/\" />" index.html
           # Unknown paths still load the app.
           cp index.html 404.html
           # Without this, Jekyll hides the _framework folder (leading underscore).
@@ -53,6 +58,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

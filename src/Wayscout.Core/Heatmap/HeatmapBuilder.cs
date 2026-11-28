@@ -71,13 +71,21 @@ public sealed class HeatmapBuilder(HeatmapOptions options) : IHeatmapBuilder
         return counts;
     }
 
+    /// <summary>
+    /// Upper bound on samples per track piece. Valid pieces (at most 500 m, inside the map's latitude range) need
+    /// fewer than 470; the cap keeps crafted or corrupted stored data from freezing the browser.
+    /// </summary>
+    private const int MaxSamplesPerPiece = 512;
+
     // Samples the segment at half a cell so no cell along the way is skipped.
     private void AddCellsAlong(GeoPoint from, GeoPoint to, HashSet<long> cells)
     {
         var (x1, y1) = GeoMath.ToWebMercator(from);
         var (x2, y2) = GeoMath.ToWebMercator(to);
         var length = Math.Sqrt(Math.Pow(x2 - x1, 2) + Math.Pow(y2 - y1, 2));
-        var steps = Math.Max(1, (int)Math.Ceiling(length / (options.CellSizeMeters / 2)));
+        var steps = double.IsFinite(length)
+            ? (int)Math.Clamp(Math.Ceiling(length / (options.CellSizeMeters / 2)), 1, MaxSamplesPerPiece)
+            : 1;
 
         for (var s = 0; s <= steps; s++)
         {
