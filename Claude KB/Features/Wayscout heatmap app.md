@@ -42,6 +42,20 @@ feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
   (computed `list-style: none`). Likely a stale scoped-CSS bundle (old `.type-filter` rules + new markup). Bullets
   now also suppressed on `li` / `li::marker`; user confirmed gone after a hard reload (so not proven which of the two fixed it).
 
+## Logo / tab icon (added 2026-11-28)
+- **Final choice: the first version** (user's decision after seeing an outlined and a calligraphic variant).
+  `wwwroot/favicon.svg`: dark rounded tile (#1f2a37), white "W" as a round-capped polyline (width 5), "S" as a
+  route stroke (width 5) in the heat colours (vertical gradient #ffd000 -> #f76707 -> #c92a2a), yellow start dot
+  at its top, red end dot with white ring at its bottom.
+- `wwwroot/icon-192.png` (fallback + apple-touch-icon) is rendered from the same geometry with Pillow (8x
+  supersampling); the script is not in the repo. Changing the SVG = redo the PNG to match.
+- `index.html`: SVG icon first, then the PNG with `sizes="192x192"`, then `apple-touch-icon`.
+- Rejected variants, for reference: (v2) white outline ring around both letters; (v3) "calligraphy" = pointed-pen
+  look, width from pressure `thin + (thick-thin) * max(0, dy/len)^0.8` with a cursive W, generated as filled
+  per-segment offset polygons (broad-nib width-from-angle did not work: the W's strokes are all near vertical).
+- Browser pane: `file://` pages open only as static snapshots (relative images don't load), so SVG checks go
+  through the dev server.
+
 ## Base map style (added 2026-11-28)
 - User wanted the look of **MapTiler Basic**. MapTiler's hosted style needs an API key (and a key in a static site
   is public), so instead `wwwroot/js/baseMapStyle.js` is an **own MapLibre style written from scratch** in that look
