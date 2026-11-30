@@ -1,6 +1,11 @@
 // Thin Leaflet wrapper. The heatmap itself (counts, levels, colours) is computed in C#.
 // Base map: OpenFreeMap vector tiles (OpenStreetMap data) rendered by MapLibre inside Leaflet with our own
 // "basic" style (baseMapStyle.js), so the label language can be switched without changing tiles.
+// Heat lines: a second MapLibre map in Leaflet's overlay pane. MapLibre cuts the lines into tiles in a web
+// worker, simplifies them per zoom level and draws them with WebGL, so panning and zooming stay smooth with
+// millions of points (Leaflet's canvas renderer re-projected and redrew every point after each move).
+// It is a separate map (not a layer of the base map) so the "Grey map" CSS filter on the tile pane keeps
+// the heat colours.
 import { createBaseMapStyle } from "./baseMapStyle.js";
 
 const ATTRIBUTION =
@@ -15,15 +20,21 @@ const LOCAL_LABEL = ["get", "name"];
 // Heavy work (heatmap) waits until the base map has drawn, but never longer than this.
 const BASE_MAP_WAIT_MS = 2000;
 
+const HEAT_SOURCE = "heat";
+
+// Resolves at the latest after this long, so the busy indicator never hangs on a missing "idle" event.
+const HEAT_DRAWN_WAIT_MS = 10000;
+
 let map;
-let heatLayer;
 let baseMap;
+let heatMap;
+let heatReady;
 let baseStyleReady = false;
 let useLocalNames = false;
 
 export function init(element, localNames) {
     useLocalNames = localNames;
-    map = L.map(element, { zoomControl: false, preferCanvas: true }).setView([50.5, 10], 5);
+    map = L.map(element, { zoomControl: false }).setView([50.5, 10], 5);
     L.control.zoom({ position: "topright" }).addTo(map);
 
     const baseLayer = L.maplibreGL({ style: createBaseMapStyle(), attribution: ATTRIBUTION }).addTo(map);
@@ -33,7 +44,27 @@ export function init(element, localNames) {
         applyLabelLanguage();
     });
 
-    heatLayer = L.layerGroup().addTo(map);
+    heatMap = L.maplibreGL({ style: createHeatStyle(), pane: "overlayPane", interactive: false })
+        .addTo(map)
+        .getMaplibreMap();
+    heatReady = new Promise(resolve => heatMap.once("load", resolve));
+}
+
+function createHeatStyle() {
+    return {
+        version: 8,
+        sources: {
+            [HEAT_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+        },
+        layers: [{
+            id: "heat-lines",
+            type: "line",
+            source: HEAT_SOURCE,
+            // Coolest first: higher sort keys are drawn on top.
+            layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "order"] },
+            paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": 0.9 },
+        }],
+    };
 }
 
 export function showArea(south, west, north, east) {
@@ -69,45 +100,106 @@ function applyLabelLanguage() {
 
 // groups: [{ color: "#rrggbb", coordinates: Uint8Array, lineLengths: number[] }], ordered coolest first.
 // coordinates are little-endian Int32 microdegrees (lat, lon, ...), see CoordinateCodec in C#.
-export function render(groups, fitToData) {
-    heatLayer.clearLayers();
-    const renderer = L.canvas({ padding: 0.5 });
-    const bounds = L.latLngBounds([]);
+// Resolves once the heat lines are on screen (MapLibre tiles them in a worker).
+export async function render(groups, fitToData) {
+    await heatReady;
+    const bounds = { south: 90, west: 180, north: -90, east: -180 };
+    const features = groups.map((group, order) => ({
+        type: "Feature",
+        properties: { color: group.color, order },
+        geometry: { type: "MultiLineString", coordinates: toLines(group.coordinates, group.lineLengths, bounds) },
+    }));
 
-    for (const group of groups) {
-        const latLngs = toLatLngs(group.coordinates, group.lineLengths);
-        const polyline = L.polyline(latLngs, {
-            color: group.color,
-            weight: 3,
-            opacity: 0.9,
-            lineCap: "round",
-            lineJoin: "round",
-            interactive: false,
-            renderer,
-        }).addTo(heatLayer);
-        bounds.extend(polyline.getBounds());
+    const drawn = new Promise(resolve => {
+        setTimeout(resolve, HEAT_DRAWN_WAIT_MS);
+        heatMap.once("idle", resolve);
+    });
+    // Passed as an object, not a URL: MapLibre sends URL-loaded data back from the worker, which costs more.
+    heatMap.getSource(HEAT_SOURCE).setData({ type: "FeatureCollection", features });
+
+    if (fitToData && bounds.south <= bounds.north) {
+        map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], { padding: [30, 30] });
     }
 
-    if (fitToData && bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [30, 30] });
-    }
+    await drawn;
 }
 
-// Builds Leaflet LatLng objects directly, so Leaflet does not have to convert arrays again.
-function toLatLngs(bytes, lineLengths) {
+// GeoJSON lines ([lon, lat] pairs), simplified; extends bounds on the way.
+function toLines(bytes, lineLengths, bounds) {
     const ints = bytes.byteOffset % 4 === 0
         ? new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2)
         : new Int32Array(bytes.slice().buffer);
     const lines = new Array(lineLengths.length);
-    let i = 0;
+    let start = 0;
 
     for (let l = 0; l < lineLengths.length; l++) {
-        const points = new Array(lineLengths[l]);
-        for (let p = 0; p < points.length; p++, i += 2) {
-            points[p] = new L.LatLng(ints[i] / 1e6, ints[i + 1] / 1e6);
+        const count = lineLengths[l];
+        const keep = simplify(ints, start, count);
+        const points = [];
+        for (let p = 0, i = start * 2; p < count; p++, i += 2) {
+            if (!keep[p]) {
+                continue;
+            }
+            const lat = ints[i] / 1e6;
+            const lon = ints[i + 1] / 1e6;
+            points.push([lon, lat]);
+            if (lat < bounds.south) bounds.south = lat;
+            if (lat > bounds.north) bounds.north = lat;
+            if (lon < bounds.west) bounds.west = lon;
+            if (lon > bounds.east) bounds.east = lon;
         }
         lines[l] = points;
+        start += count;
     }
 
     return lines;
+}
+
+// Douglas-Peucker: marks the points to keep so no dropped point is further than SIMPLIFY_METERS from the line.
+// Every point becomes a small JS array that MapLibre copies to its worker on the page's thread, so fewer
+// points means a shorter freeze when the heatmap changes.
+const SIMPLIFY_METERS = 1;
+const MICRODEGREE_METERS = 0.11132;
+
+function simplify(ints, start, count) {
+    const keep = new Uint8Array(count);
+    if (count === 0) {
+        return keep;
+    }
+    keep[0] = keep[count - 1] = 1;
+
+    // Local equirectangular projection in metres; plenty accurate over one track.
+    const xScale = MICRODEGREE_METERS * Math.cos(ints[start * 2] / 1e6 * Math.PI / 180);
+    const x = p => ints[(start + p) * 2 + 1] * xScale;
+    const y = p => ints[(start + p) * 2] * MICRODEGREE_METERS;
+    const toleranceSq = SIMPLIFY_METERS * SIMPLIFY_METERS;
+    const stack = [0, count - 1];
+
+    while (stack.length > 0) {
+        const last = stack.pop();
+        const first = stack.pop();
+        const ax = x(first), ay = y(first);
+        const dx = x(last) - ax, dy = y(last) - ay;
+        const lengthSq = dx * dx + dy * dy;
+        let maxSq = 0;
+        let index = -1;
+
+        for (let p = first + 1; p < last; p++) {
+            const px = x(p) - ax, py = y(p) - ay;
+            const t = lengthSq > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lengthSq)) : 0;
+            const ex = px - t * dx, ey = py - t * dy;
+            const distSq = ex * ex + ey * ey;
+            if (distSq > maxSq) {
+                maxSq = distSq;
+                index = p;
+            }
+        }
+
+        if (maxSq > toleranceSq) {
+            keep[index] = 1;
+            stack.push(first, index, index, last);
+        }
+    }
+
+    return keep;
 }

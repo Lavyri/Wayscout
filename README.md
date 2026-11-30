@@ -46,7 +46,7 @@ Data imported on the live site is stored in that browser for `lavyri.github.io`,
 | Project | Responsibility |
 |---|---|
 | `src/Wayscout.Core` | Domain model, file import, heatmap computation. No UI or browser dependencies; unit-tested. |
-| `src/Wayscout.Web` | Blazor WebAssembly UI, IndexedDB storage and the Leaflet map (thin JS interop in `wwwroot/js`). |
+| `src/Wayscout.Web` | Blazor WebAssembly UI, IndexedDB storage and the map (Leaflet + MapLibre; thin JS interop in `wwwroot/js`). |
 | `tests/Wayscout.Core.Tests` | xUnit tests for the core. |
 
 ### Performance notes

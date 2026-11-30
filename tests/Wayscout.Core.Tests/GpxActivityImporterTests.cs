@@ -59,4 +59,74 @@ public class GpxActivityImporterTests
         await Assert.ThrowsAsync<ActivityImportException>(() =>
             _importer.ImportAsync(GpxTestData.ToStream("not xml"), "broken.gpx", ActivityType.Other));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("""<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="1" lon="2"></trkseg></trk></gpx>""")]
+    public async Task Rejects_empty_or_truncated_xml_with_a_line_number(string gpx)
+    {
+        var ex = await Assert.ThrowsAsync<ActivityImportException>(() =>
+            _importer.ImportAsync(GpxTestData.ToStream(gpx), "broken.gpx", ActivityType.Other));
+
+        Assert.StartsWith("Not a valid GPX file (XML error at line", ex.Message);
+    }
+
+    [Fact]
+    public async Task Rejects_other_xml_documents()
+    {
+        var ex = await Assert.ThrowsAsync<ActivityImportException>(() =>
+            _importer.ImportAsync(GpxTestData.ToStream("<kml><trk /></kml>"), "map.gpx", ActivityType.Other));
+
+        Assert.Equal("Not a GPX file.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Each_track_becomes_an_activity_named_after_the_metadata_when_unnamed()
+    {
+        const string gpx = """
+            <gpx xmlns="http://www.topografix.com/GPX/1/1">
+              <metadata><name>Holiday</name><time>2025-08-01T06:00:00Z</time></metadata>
+              <trk><trkseg><trkpt lat="48.1" lon="11.5" /><trkpt lat="48.2" lon="11.5" /></trkseg></trk>
+              <trk><name>No points</name><trkseg></trkseg></trk>
+              <trk><name>Named</name><type>hiking</type><trkseg><trkpt lat="47.1" lon="11.5" /></trkseg></trk>
+              <trk><trkseg><trkpt lat="46.1" lon="11.5" /></trkseg></trk>
+            </gpx>
+            """;
+
+        var activities = await _importer.ImportAsync(GpxTestData.ToStream(gpx), "file.gpx", ActivityType.Cycling);
+
+        Assert.Equal(["Holiday (1)", "Named", "Holiday (3)"], activities.Select(a => a.Name));
+        Assert.Equal([ActivityType.Cycling, ActivityType.Hiking, ActivityType.Cycling], activities.Select(a => a.Type));
+        // No point times: the metadata time is used.
+        Assert.All(activities, a => Assert.Equal(new DateTimeOffset(2025, 8, 1, 6, 0, 0, TimeSpan.Zero), a.StartTime));
+    }
+
+    [Fact]
+    public async Task Reads_segments_and_takes_the_first_valid_point_time_ignoring_extensions()
+    {
+        const string gpx = """
+            <gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:x="urn:ext">
+              <trk>
+                <name><![CDATA[Ride & more]]></name>
+                <extensions><x:time>2000-01-01T00:00:00Z</x:time></extensions>
+                <trkseg>
+                  <trkpt lat="48.1" lon="11.5"><ele>500</ele><time>garbage</time></trkpt>
+                  <trkpt lat="bad" lon="11.5"><time>2026-03-02T10:00:00Z</time></trkpt>
+                </trkseg>
+                <trkseg />
+                <trkseg>
+                  <trkpt lat="48.3" lon="11.6"><extensions><x:trkpt lat="1" lon="1" /></extensions></trkpt>
+                  <trkpt lat="48.4" lon="11.7"><time>2026-03-02T11:00:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+            """;
+
+        var activity = Assert.Single(await _importer.ImportAsync(GpxTestData.ToStream(gpx), "file.gpx", ActivityType.Other));
+
+        Assert.Equal("Ride & more", activity.Name);
+        Assert.Equal(new DateTimeOffset(2026, 3, 2, 10, 0, 0, TimeSpan.Zero), activity.StartTime);
+        Assert.Equal([1, 2], activity.Segments.Select(s => s.Count));
+        Assert.Equal(new GeoPoint(48.3, 11.6), activity.Segments[1][0]);
+    }
 }

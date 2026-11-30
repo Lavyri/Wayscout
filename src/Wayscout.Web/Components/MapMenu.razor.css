@@ -78,9 +78,42 @@ section {
 }
 
 .status {
+    position: relative;
     margin-top: 10px;
+    padding: 6px 26px 6px 8px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
     word-break: break-word;
 }
+
+    /* Imports with many failures list every file: keep the menu usable by scrolling the message. */
+    .status p {
+        margin: 0;
+        white-space: pre-line; /* one line per import result */
+        max-height: 12em;
+        overflow-y: auto;
+    }
+
+.status-dismiss {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ui-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+    .status-dismiss:hover {
+        background: #f3f4f6;
+        color: var(--ui-text);
+    }
 
 .filter-list {
     margin: 0;

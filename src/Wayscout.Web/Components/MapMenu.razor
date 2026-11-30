@@ -133,7 +133,11 @@
             </label>
             @if (!string.IsNullOrEmpty(Status))
             {
-                <p class="status" role="status">@Status</p>
+                <div class="status" role="status">
+                    <p>@Status</p>
+                    <button type="button" class="status-dismiss" title="Dismiss message" aria-label="Dismiss message"
+                            @onclick="OnDismissStatus">&times;</button>
+                </div>
             }
         </section>
 
@@ -193,6 +197,9 @@
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 
     [Parameter] public EventCallback OnClearAll { get; set; }
+
+    /// <summary>Raised by the close button of the status message (import results, errors).</summary>
+    [Parameter] public EventCallback OnDismissStatus { get; set; }
 
     private bool AllTypesSelected => TypeCounts.Keys.All(SelectedTypes.Contains);
 
