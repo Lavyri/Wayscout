@@ -6,8 +6,9 @@ tags: [feature, blazor, leaflet, heatmap, gpx, fit, indexeddb]
 
 # Wayscout heatmap app
 
-Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap. Map: Leaflet for the
-heat lines, base map = OpenFreeMap vector tiles (OSM data) rendered by MapLibre inside Leaflet.
+Blazor WebAssembly (.NET 11) app showing the user's GPX routes as a yellow -> dark red heatmap. Map: Leaflet as the
+frame, base map = OpenFreeMap vector tiles (OSM data) rendered by MapLibre inside Leaflet; heat lines drawn by a
+second MapLibre map (WebGL) since 2026-11-30, see "Heat drawn with MapLibre".
 Solution: `src/Wayscout.Core` (logic, tested), `src/Wayscout.Web` (UI + JS interop), `tests/Wayscout.Core.Tests`.
 Live: https://lavyri.github.io/Wayscout/. Git: all work is committed directly on `develop` (user's choice, no
 feature branches); `develop` -> `main` by PR, and every push to `main` deploys.
@@ -126,7 +127,7 @@ No file chooser there: build `File` objects in JS, put them into a `DataTransfer
 
 ## Security review (2026-11-28, after going live)
 Fixed: [[Crafted GPX near the poles froze the heatmap]] (persistent DoS), [[One malformed IndexedDB record broke loading all activities]],
->1000 selected files crashed the UI (`GetMultipleFiles(max)` throws inside the event handler; limit now checked in Home),
+>1000 selected files crashed the UI (`GetMultipleFiles(max)` throws inside the event handler; limit now checked in Home, raised to 2000 on 2026-11-30 at the user's request),
 explicit `DtdProcessing.Ignore` + `XmlResolver = null` (defaults were already safe, tests now guard it),
 workflow least privilege (`permissions: {}`, build job read-only, Pages/OIDC only in deploy job, `persist-credentials: false`,
 repo name via env var), `rel="noopener noreferrer"` on attribution links.
@@ -162,5 +163,48 @@ base map drawn 41 s -> 2.3 s, filter change ~15 s -> 1.6 s. Download (3.5 MB gzi
   identical output against the old implementation (temporary equivalence test, 120 random activities).
 - Startup order: init map -> load activities -> `showArea(bounds)` -> `whenBaseMapDrawn()` (idle or 2 s) -> build heat.
   Waiting for the base map first costs nothing overall but shows the map ~3.5 s earlier.
-- Not done (options for later): Douglas-Peucker simplification, AOT (2x download), heat via MapLibre WebGL layer.
+- Not done (options for later): AOT (2x download). Douglas-Peucker and MapLibre heat done 2026-11-30 (below).
+
+## Heat drawn with MapLibre (2026-11-30)
+User: ~2000 activities, moving the map was laggy. Measured with 2000 synthetic activities / 3.1M points (Release,
+same origin as dev server): Leaflet canvas blocked the page **~200 ms after every pan and 1.5-1.9 s per zoom step**
+(re-projects + redraws every point on the main thread). Now 4-12 ms; tiles come from MapLibre's worker, no long tasks.
+- `heatmapView.js`: heat = a **second** `L.maplibreGL` in `overlayPane` with an inline style (one GeoJSON source,
+  one line layer, `line-color`/`line-sort-key` from feature properties `color`/`order`). One feature
+  (MultiLineString) per colour group, coolest first. Separate map, not a layer of the base map, so the "Grey map"
+  CSS filter on `.leaflet-tile-pane` does not grey the heat.
+- `render()` waits for the heat map's `idle` (10 s fallback) so the busy indicator stays until lines show.
+  In a **hidden** browser pane there are no frames, so `idle` only comes via the fallback.
+- **GeoJSON handover cost:** `setData(object)` structured-clones millions of `[lon, lat]` arrays on the page
+  thread (~2.7 s for 3.1M points incl. deserialise). Passing a Blob **URL** is worse: MapLibre 5's worker sends
+  URL-loaded data back to the page (`loadData` returns `data` when `request` is set) -> ~6.5 s of stalls.
+  So: object + Douglas-Peucker in JS (1 m, local metres) before building arrays: 3.1M -> 1.9M points,
+  stall 3.4 -> 2.3 s, draw 8.5 -> 4.9 s (synthetic tracks have ±2 m jitter; real ones may simplify more or less).
+- Still slow on filter changes: the C# `HeatmapBuilder` takes ~8 s for 3.1M points in Release.
+- Measuring in a hidden pane: timers are throttled; use a `MessageChannel` ping loop to find main-thread stalls,
+  and `maplibreMap.redraw()` to force a synchronous frame. Leaflet map object grabbed by patching
+  `L.Map.prototype._fireDOMEvent` and dispatching a click on the container.
 See [[Blazor WebAssembly JS interop is slow for large number arrays]].
+
+## Where import/draw time goes (measured 2026-11-30, Release, no AOT)
+- **Import:** 500 synthetic GPX files (80 MB, 776k points, 1 trkpt per 10 m with ele+time) took **38.7 s**
+  (~77 ms/file). Reading + regex-parsing the same files in plain JS: 0.44 s. So the cost is .NET in the WASM
+  interpreter (XDocument parsing, per-point objects), not the browser's file API.
+- **Heatmap build:** C# `HeatmapBuilder` 2.2 s for those 776k points (8.8 s for 3.1M). A straight JS port of the
+  same algorithm (count cells, opening, level split) in the console: **0.40 s** (~5x faster), and in a Web Worker
+  it would not block the page at all.
+- `wasm-tools` workload is not installed on the dev machine -> builds are interpreted; AOT not tried yet.
+- Options weighed: Douglas-Peucker at import (fewer points everywhere; needs a stored-data migration and changes
+  fingerprints), AOT (no code change, ~2x download), heatmap/import in a JS worker (fastest, but logic leaves the
+  tested C# Core), own vector tiles from a worker via `maplibregl.addProtocol` (removes the GeoJSON clone freeze).
+
+## Streaming GPX parser (2026-11-30)
+- `GpxActivityImporter` now uses a sync `XmlReader` over a `MemoryStream` (file copied once with `CopyToAsync`:
+  Blazor's file stream is async-only, and XmlReader's async API costs a task per node). No XDocument tree.
+  Same 500 files: import **38.7 s -> 13.1 s**; whole import incl. heatmap + drawing 43 s -> 18 s.
+- Once a track's start time is found, the rest of every `<trkpt>` is `Skip()`ped unread (ele, time, extensions).
+- Behaviour kept and pinned by new tests (written and passing against the old XDocument parser first): one activity
+  per `<trk>`, unnamed tracks -> metadata name / file name with "(n)" numbering, first parseable point time (also
+  from points with bad coordinates), metadata time fallback, CDATA names, nested extensions ignored, line number in
+  XML errors. Only change: a whitespace-only metadata name now falls back to the file name.
+- The remaining ~26 ms/file is not yet broken down (file stream interop, simplify/quantize, storing).
