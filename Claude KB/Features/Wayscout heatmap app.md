@@ -199,8 +199,38 @@ See [[Blazor WebAssembly JS interop is slow for large number arrays]].
   `mvt.js` (minimal MVT/protobuf decoder, transportation layer only), filters, clips, compares, simplifies.
   Tile URL template taken from `baseMap.getSource("openmaptiles").tiles[0]` (OpenFreeMap changes it per planet build).
   Max 1500 tiles per view, else Leaflet control hint "zoom in to a city"; progress "loading streets n/N" bottom-left.
-- Ways: trunk, primary, secondary, tertiary, minor, service, track, path (incl. steps, access=no); not: motorway,
-  rail/transit/ferry, *_construction, tunnels (base map hides them), subclass platform/corridor, indoor=1.
+- Ways (filter tightened 2026-12-06 on user request): trunk, primary, secondary, tertiary, minor, service, track,
+  path; not: motorway, rail/transit/ferry, *_construction, subclass platform/corridor, indoor=1, ramp=1,
+  expressway=1, service=driveway/parking_aisle, bridleways without foot/bicycle allowed. **Access:** OpenFreeMap
+  tiles carry `access` (only "no"), `foot`, `bicycle` (yes/designated/permissive/destination/dismount/no/
+  use_sidepath...). access=no -> out unless foot or bicycle allowed; else out if foot AND bicycle denied.
+  Tunnels: not counted/drawn, but kept for routing (underpasses).
+- **Sidepaths** (user: "cyclepaths next to a street do not need to be included"): OSM maps sidewalks/cycle tracks
+  as separate footway/cycleway ways (streets then often have foot=use_sidepath). No tag on the footway says so,
+  so geometric: a footway/cycleway/path sample is a sidepath if a street segment (trunk..minor, same tile) is
+  within 22 m and within 25° direction. Leftover pieces < 40 m that are all near streets (crossings, junction
+  links) go too. A travelled sidepath sample adds its projected street point to an extra cover set, so riding
+  the cycle track counts the street as travelled.
+- **"i" button** next to the toggle: km open / total of the **whole city chosen in the dropdown** (user asked
+  for city-based instead of view-based). Worker message `cityStats {seq, city}` loads every tile of that city
+  (nearest to its middle first, shared cache with view/routes; `city: null` stops), sums each tile's
+  open/total metres (only the tile's own area, tiles overlap by their buffer) and restarts when the cover
+  changes. Home polls `getCityOpenRoadsStats(city)` every 1 s while the info is open; closing calls
+  `stopCityStats`. Measured (test data = one walk): Berlin 485 tiles, 14,569 km counted, ~8 s with warm HTTP
+  cache; Leipzig 164 tiles, 3,746 km. The city choice lives in Home (`MapMenu.Cities` = names in
+  city-bounds.json) and drives both the count and the route planner.
+- **Route planner** (menu panel under the toggle, city dropdown + km, default Berlin/30): only the chosen city.
+  Worker loads that city's tiles within 0.33 x length of the start (map centre if in the city, else centre of
+  the bbox of the city's largest polygon — Hamburg's bbox includes Neuwerk). Graph = every counted way piece
+  clipped to its own tile (Liang-Barsky) with midpoint inside the city; vertices keyed on a 5e-6° grid (same
+  z14 pixel grid in both tiles), clipped border ends joined within 3 m (union-find); only the largest connected
+  part. Round trip = triangle start->A->B->start, legs by A* with cost = length x (1 - 0.75 x open share) x
+  reuse penalty (x5 per use); 10 headings from a random offset (so "Plan another route" differs), each scaled up
+  to 3 times to hit the length; most open metres among routes within +-12 % wins. Berlin 30 km: ~5 s.
+  Drawn yellow #ffe600 on a black casing + start dot (layers above heat lines); GPX 1.1 `<trk>` download via
+  Blob link. Undirected (oneways ignored).
+- Test trick: a page's `a.click()` download can be caught from the isolated world with a capturing document
+  click listener (`preventDefault`, then `fetch(a.href)` of the blob URL) to check the file without saving it.
 - Coverage: heat lines rasterised to 5 m cells (only near city bboxes); way sampled every 10 m, travelled if a
   covered cell lies within 15 m (disc of offsets). Crossed-only (<80 m travelled between open) -> red;
   open < 30 m next to travelled -> dropped. Output = way vertices + stretch ends, Douglas-Peucker at 0.5 px

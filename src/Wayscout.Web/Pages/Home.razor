@@ -1,4 +1,5 @@
-﻿@page "/"
+@page "/"
+@using System.Globalization
 @inject IActivityRepository Repository
 @inject ActivityImportService ImportService
 @inject HeatLayerBuilder HeatLayerBuilder
@@ -23,6 +24,16 @@
          GreyMap="_greyMap"
          CityBounds="_cityBounds"
          OpenRoads="_openRoads"
+         SelectedCity="@_city"
+         OnSelectedCityChanged="city => _city = city"
+         OpenRoadsInfo="@_openRoadsInfo"
+         OnToggleOpenRoadsInfo="ToggleOpenRoadsInfoAsync"
+         RouteBusy="_routeBusy"
+         HasRoute="_hasRoute"
+         RouteInfo="@_routeInfo"
+         OnGenerateRoute="GenerateRouteAsync"
+         OnDownloadRoute="DownloadRouteAsync"
+         OnClearRoute="ClearRouteAsync"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
@@ -63,6 +74,12 @@
     private bool _greyMap;
     private bool _cityBounds;
     private bool _openRoads;
+    private string? _openRoadsInfo;
+    private CancellationTokenSource? _openRoadsInfoRefresh;
+    private string _city = MapMenu.Cities[0];
+    private bool _routeBusy;
+    private bool _hasRoute;
+    private string? _routeInfo;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;
@@ -189,6 +206,14 @@
     private async Task SetOpenRoadsAsync(bool show)
     {
         _openRoads = show;
+        if (!show)
+        {
+            // Turning open roads off also removes the route (the map does the same).
+            CloseOpenRoadsInfo();
+            _hasRoute = false;
+            _routeInfo = null;
+        }
+
         try
         {
             await MapView.SetOpenRoadsAsync(show);
@@ -196,6 +221,150 @@
         catch (JSException ex)
         {
             _status = $"Could not change open roads: {ex.Message}";
+        }
+    }
+
+    private const int OpenRoadsInfoRefreshMs = 1000;
+
+    // While the info is open it follows the chosen city: counts grow as its tiles load, a newly chosen city is
+    // counted from the start, and the counts change with the activity filters.
+    private async Task ToggleOpenRoadsInfoAsync()
+    {
+        if (_openRoadsInfo is not null)
+        {
+            await CloseOpenRoadsInfoAsync();
+            return;
+        }
+
+        var refresh = new CancellationTokenSource();
+        _openRoadsInfoRefresh = refresh;
+        _openRoadsInfo = "Counting…";
+        try
+        {
+            while (!refresh.IsCancellationRequested)
+            {
+                var city = _city;
+                var stats = await MapView.GetCityOpenRoadsStatsAsync(city);
+                if (refresh.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                _openRoadsInfo = DescribeOpenRoads(city, stats);
+                StateHasChanged();
+                await Task.Delay(OpenRoadsInfoRefreshMs, refresh.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (JSException ex)
+        {
+            _openRoadsInfo = $"Could not count open roads: {ex.Message}";
+        }
+    }
+
+    private async Task CloseOpenRoadsInfoAsync()
+    {
+        CloseOpenRoadsInfo();
+        try
+        {
+            await MapView.StopCityStatsAsync(); // no more tiles loaded for the count
+        }
+        catch (JSException ex)
+        {
+            _status = $"Could not stop counting open roads: {ex.Message}";
+        }
+    }
+
+    private void CloseOpenRoadsInfo()
+    {
+        _openRoadsInfoRefresh?.Cancel();
+        _openRoadsInfoRefresh = null;
+        _openRoadsInfo = null;
+    }
+
+    private static string DescribeOpenRoads(string city, CityOpenRoadsStats stats)
+    {
+        if (stats.Total == 0)
+        {
+            return "Turn on open roads to count them.";
+        }
+
+        if (stats.Done == 0)
+        {
+            return $"{city}: counting…";
+        }
+
+        var travelled = stats.TotalKm > 0 ? (stats.TotalKm - stats.OpenKm) / stats.TotalKm : 0;
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"{city}: {stats.OpenKm:N1} km of {stats.TotalKm:N1} km still open ({travelled * 100:N0}% travelled).");
+        if (stats.Done < stats.Total)
+        {
+            text += $" Counting… {stats.Done}/{stats.Total} map tiles (the first time loads the whole city's street data).";
+        }
+
+        if (stats.Failed > 0)
+        {
+            text += $" {stats.Failed} map tiles could not be loaded.";
+        }
+
+        return text;
+    }
+
+    private async Task GenerateRouteAsync(RouteRequest request)
+    {
+        _routeBusy = true;
+        _routeInfo = null;
+        try
+        {
+            var route = await MapView.GenerateRouteAsync(request.City, request.Km);
+            _hasRoute = true;
+            _routeInfo = string.Create(CultureInfo.InvariantCulture,
+                $"{route.LengthKm:N1} km round trip, {route.OpenKm:N1} km of it on open roads.");
+            if (route.FromCentre)
+            {
+                _routeInfo += $"\nThe map centre is outside {request.City}, so it starts in the middle of the city.";
+            }
+        }
+        catch (JSException ex)
+        {
+            // Replaced by a newer request or cancelled: that one reports for itself.
+            if (!ex.Message.Contains("Replaced by a newer", StringComparison.Ordinal)
+                && !ex.Message.Contains("Route cancelled", StringComparison.Ordinal))
+            {
+                _routeInfo = $"No route: {ex.Message}";
+            }
+        }
+        finally
+        {
+            _routeBusy = false;
+        }
+    }
+
+    private async Task DownloadRouteAsync()
+    {
+        try
+        {
+            await MapView.DownloadRouteAsync();
+        }
+        catch (JSException ex)
+        {
+            _routeInfo = $"Could not save the route: {ex.Message}";
+        }
+    }
+
+    private async Task ClearRouteAsync()
+    {
+        _hasRoute = false;
+        _routeInfo = null;
+        try
+        {
+            await MapView.ClearRouteAsync();
+        }
+        catch (JSException ex)
+        {
+            _status = $"Could not remove the route: {ex.Message}";
         }
     }
 

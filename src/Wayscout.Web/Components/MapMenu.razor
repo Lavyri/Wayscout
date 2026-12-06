@@ -93,11 +93,56 @@
                        @onchange="e => OnCityBoundsChanged.InvokeAsync(e.Value is true)" />
                 <span>City bounds</span>
             </label>
-            <label class="toggle" title="Streets and paths inside the city bounds that none of the shown activities used, in red. Loads detailed street data for the cities in view (a few MB per district).">
-                <input type="checkbox" checked="@OpenRoads"
-                       @onchange="e => OnOpenRoadsChanged.InvokeAsync(e.Value is true)" />
-                <span>Open roads</span>
-            </label>
+            <div class="toggle-row">
+                <label class="toggle" title="Streets and paths inside the city bounds that none of the shown activities used, in red. Sidewalks and cycle tracks along a street count as part of the street; ways closed to pedestrians and bikes are left out. Loads detailed street data for the cities in view (a few MB per district).">
+                    <input type="checkbox" checked="@OpenRoads"
+                           @onchange="e => OnOpenRoadsChanged.InvokeAsync(e.Value is true)" />
+                    <span>Open roads</span>
+                </label>
+                <button type="button" class="info-button" disabled="@(!OpenRoads)" aria-expanded="@(OpenRoadsInfo is not null)"
+                        title="How many km of the chosen city are still open" aria-label="How many km of the chosen city are still open"
+                        @onclick="OnToggleOpenRoadsInfo">i</button>
+            </div>
+            @if (OpenRoads && OpenRoadsInfo is not null)
+            {
+                <p class="hint info-text" role="status">@OpenRoadsInfo</p>
+            }
+            @if (OpenRoads)
+            {
+                <div class="route-panel">
+                    <div class="route-fields">
+                        <label class="field">
+                            <span>City</span>
+                            <select value="@SelectedCity" disabled="@RouteBusy"
+                                    @onchange="e => OnSelectedCityChanged.InvokeAsync(e.Value as string ?? Cities[0])">
+                                @foreach (var city in Cities)
+                                {
+                                    <option value="@city">@city</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="field route-km">
+                            <span>Length (km)</span>
+                            <input type="number" min="@MinRouteKm" max="@MaxRouteKm" step="5" @bind="_routeKm" disabled="@RouteBusy" />
+                        </label>
+                    </div>
+                    <button type="button" class="button primary" disabled="@RouteBusy" @onclick="GenerateRoute"
+                            title="Round trip over as many open roads as possible. Starts at the map centre if it lies in the city, otherwise in the middle of the city.">
+                        @(RouteBusy ? "Planning route…" : HasRoute ? "Plan another route" : "Plan route")
+                    </button>
+                    @if (!string.IsNullOrEmpty(RouteInfo))
+                    {
+                        <p class="hint route-info" role="status">@RouteInfo</p>
+                    }
+                    @if (HasRoute)
+                    {
+                        <div class="route-actions">
+                            <button type="button" class="button" @onclick="OnDownloadRoute">Download GPX</button>
+                            <button type="button" class="button" @onclick="OnClearRoute">Remove route</button>
+                        </div>
+                    }
+                </div>
+            }
         </section>
 
         @if (TypeCounts.Count > 0)
@@ -164,8 +209,18 @@
 </div>
 
 @code {
+    private const int MinRouteKm = 5;
+    private const int MaxRouteKm = 100;
+
+    /// <summary>Cities to count and plan routes in: the names used in data/city-bounds.json.</summary>
+    public static readonly IReadOnlyList<string> Cities = ["Berlin", "Hamburg", "München", "Leipzig", "Dresden", "Frankfurt am Main"];
+
     private bool _isOpen;
     private ActivityType _fallbackType = ActivityType.Other;
+    private int _routeKm = 30;
+
+    private Task GenerateRoute() =>
+        OnGenerateRoute.InvokeAsync(new RouteRequest(SelectedCity, Math.Clamp(_routeKm, MinRouteKm, MaxRouteKm)));
 
     /// <summary>Number of stored activities per type (only types that occur).</summary>
     [Parameter, EditorRequired] public IReadOnlyDictionary<ActivityType, int> TypeCounts { get; set; } = default!;
@@ -197,6 +252,31 @@
 
     /// <summary>Streets inside the city borders that none of the shown activities used, drawn in red.</summary>
     [Parameter] public bool OpenRoads { get; set; }
+
+    /// <summary>City chosen in the open-roads panel: the "i" counts it and routes are planned in it.</summary>
+    [Parameter] public string SelectedCity { get; set; } = Cities[0];
+
+    [Parameter] public EventCallback<string> OnSelectedCityChanged { get; set; }
+
+    /// <summary>Open/total km text for the "i" next to Open roads (for <see cref="SelectedCity"/>); <c>null</c> = closed.</summary>
+    [Parameter] public string? OpenRoadsInfo { get; set; }
+
+    [Parameter] public EventCallback OnToggleOpenRoadsInfo { get; set; }
+
+    /// <summary>A route is being planned.</summary>
+    [Parameter] public bool RouteBusy { get; set; }
+
+    /// <summary>A planned route is on the map (can be downloaded).</summary>
+    [Parameter] public bool HasRoute { get; set; }
+
+    /// <summary>Length of the planned route, or why none could be planned.</summary>
+    [Parameter] public string? RouteInfo { get; set; }
+
+    [Parameter] public EventCallback<RouteRequest> OnGenerateRoute { get; set; }
+
+    [Parameter] public EventCallback OnDownloadRoute { get; set; }
+
+    [Parameter] public EventCallback OnClearRoute { get; set; }
 
     [Parameter] public bool IsBusy { get; set; }
 
