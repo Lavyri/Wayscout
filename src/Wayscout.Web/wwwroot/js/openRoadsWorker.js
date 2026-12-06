@@ -1,5 +1,9 @@
-// "Open roads" worker: finds the streets and ways inside the city bounds that none of the drawn activities used,
-// counts their length and plans round trips over them.
+// "Open ways" / "Open roads" worker: finds the streets and ways inside the selected city's bounds that none of the
+// drawn activities used, counts their length and plans round trips over them. Two modes:
+//   "ways"  - every street and path open to pedestrians or bikes (footways, park and forest paths, tracks, ...)
+//   "roads" - only real streets (no paths, tracks or service roads) that bikes may use; a cycle track ridden along
+//             a street still counts for the street
+// Only the selected city is loaded.
 // Streets come from the same OpenFreeMap vector tiles as the base map, always at zoom 14 (the most detailed level,
 // the only one with all footways and cycleways), whatever the map's zoom, so the detail stays when zoomed out.
 // Runs in a worker: loading and decoding hundreds of tiles would otherwise freeze the page.
@@ -9,6 +13,7 @@
 //
 // Messages in:  { type: "init", tileUrl, bounds }  tile URL template ({z}/{x}/{y}) and the city-bounds GeoJSON
 //               { type: "cover", coordinates: Float64Array [lon, lat, ...], lineLengths: Uint32Array }  heat lines
+//               { type: "settings", mode: "ways" | "roads", city }  what counts, and the one city to load
 //               { type: "view", seq, south, west, north, east, tolerance }  map view; tolerance in metres
 //               { type: "route", seq, city, lon, lat, meters }  plan a round trip in the city, from lon/lat if
 //                 that lies in the city (else from the city centre)
@@ -104,11 +109,14 @@ const BORDER_JOIN_METERS = 3;
 
 let tileUrl = null;
 let cities = []; // [{ name, box, polygons, bands, centre }]
-let boundsBox = null;
+let mode = "ways"; // "ways" or "roads"
+let selectedCity = null; // the only city shown
 let cover = new Set();
 let coverVersion = 0;
-const tiles = new Map(); // "x/y" -> Promise<way[]>, way = { coords: Float64Array [lon, lat, ...], kind, tunnel }
-const openByTile = new Map(); // "x/y" -> analysis (see analyseTile), for the current cover
+// "x/y" -> Promise<way[]>, way = { coords: Float64Array [lon, lat, ...], kind, tunnel, road }
+// (road: a street bikes may use, the only ways counted in "roads" mode)
+const tiles = new Map();
+const openByTile = new Map(); // "x/y" -> analysis (see analyseTile), for the current cover, mode and city
 // "x/y" -> { stamp, hasFeature }: what the page shows for the tile (stamp = cover version + tolerance).
 const shown = new Map();
 let current = null; // the view being worked on
@@ -129,6 +137,15 @@ self.onmessage = ({ data }) => {
         }
         if (cityJob) {
             startCityStats(cityJob.seq, cityJob.city.name); // counts change with the activities shown
+        }
+    } else if (data.type === "settings") {
+        mode = data.mode === "roads" ? "roads" : "ways";
+        selectedCity = cities.find(c => c.name === data.city) ?? null;
+        if (current) {
+            startView(current.view); // the stamp changed: every tile is redone, other cities' tiles removed
+        }
+        if (cityJob) {
+            startCityStats(cityJob.seq, cityJob.city.name);
         }
     } else if (data.type === "cityStats") {
         startCityStats(data.seq, data.city);
@@ -155,9 +172,10 @@ const tileId = key => {
 const toleranceStep = tolerance => tolerance > 0 ? 2 ** Math.round(Math.log2(tolerance)) : 0;
 
 function startView(view) {
-    const keys = tilesIn(view, cities);
+    const city = selectedCity;
+    const keys = city ? tilesIn(view, [city]) : [];
     const tolerance = toleranceStep(view.tolerance);
-    const stamp = `${coverVersion}:${tolerance}`;
+    const stamp = `${coverVersion}:${tolerance}:${mode}:${city?.name}`;
     const job = { view, seq: view.seq, keys, tolerance, stamp, done: 0, failed: 0 };
     current = job;
 
@@ -189,7 +207,7 @@ function startView(view) {
             const key = todo[next++];
             let analysis = null;
             try {
-                analysis = analyseTile(key, await loadTile(key));
+                analysis = analyseTile(key, await loadTile(key), city);
             } catch {
                 job.failed++;
             }
@@ -238,7 +256,7 @@ function startCityStats(seq, cityName) {
             const key = keys[next++];
             let analysis = null;
             try {
-                analysis = analyseTile(key, await loadTile(key));
+                analysis = analyseTile(key, await loadTile(key), city);
             } catch {
                 job.failed++;
             }
@@ -418,13 +436,14 @@ async function fetchWays(key) {
         }
         // Tunnels are not drawn on the base map and not counted, but the route may go through them (underpasses).
         const tunnel = properties.brunnel === "tunnel";
+        const road = kind === STREET && cycleable(properties);
         for (const line of lines) {
             const coords = new Float64Array(line.length);
             for (let i = 0; i < line.length; i += 2) {
                 coords[i] = tileLon(x + line[i] / layer.extent, n);
                 coords[i + 1] = tileLat(y + line[i + 1] / layer.extent, n);
             }
-            ways.push({ coords, kind, tunnel });
+            ways.push({ coords, kind, tunnel, road });
         }
     }
     return ways;
@@ -450,6 +469,15 @@ function wayKind(p) {
         : p.class === "path" && SIDEPATH_SUBCLASSES.has(p.subclass) ? SIDEPATH_CANDIDATE
         : OTHER;
 }
+
+// "Roads" mode: a street (trunk to residential, living street; never service roads, tracks or paths, which is
+// where park, forest and cemetery ways are) that bikes may use.
+function cycleable(p) {
+    return !DENIED.has(p.bicycle) && (!DENIED.has(p.access) || ALLOWED.has(p.bicycle));
+}
+
+// Whether the way is counted (drawn, measured, used by routes) in the current mode.
+const counts = way => mode !== "roads" || way.road;
 
 // ---- Coverage ----
 
@@ -508,28 +536,32 @@ function isTravelled(lon, lat, extra) {
 
 const OUTSIDE = 0, TRAVELLED = 1, OPEN = 2;
 
-// Open stretches and lengths of one tile, for the current cover:
-// { coverVersion, lines: Float64Array[] (open stretches, unsimplified), openMeters, totalMeters (counted ways,
-//   only the part on the tile itself), segmentOpen: (Float32Array | null)[] per way: open share of each segment }
-function analyseTile(key, ways) {
+// Open stretches and lengths of one tile inside `city`, for the current cover and mode:
+// { coverVersion, mode, city, lines: Float64Array[] (open stretches, unsimplified), openMeters, totalMeters
+//   (counted ways, only the part on the tile itself), segmentOpen: (Float32Array | null)[] per way: open share of
+//   each segment, null for ways not counted }
+function analyseTile(key, ways, city) {
     const cached = openByTile.get(key);
-    if (cached?.coverVersion === coverVersion) {
+    if (cached?.coverVersion === coverVersion && cached.mode === mode && cached.city === city) {
         return cached;
     }
     const box = tileBox(key);
     const projection = localProjection(box);
     const streets = streetIndex(ways, projection);
-    const samples = ways.map(way => way.tunnel ? null : sampleWay(way.coords));
+    // Sidepath candidates are sampled even when not counted ("roads"): riding one still covers its street.
+    const samples = ways.map(way => way.tunnel || !(counts(way) || way.kind === SIDEPATH_CANDIDATE)
+        ? null
+        : sampleWay(way.coords));
     // Sidepaths first: where a track ran along one, its street gets that cover too.
     const extra = new Set();
     const skipped = ways.map((way, i) => way.kind === SIDEPATH_CANDIDATE && samples[i]
         ? sidepathMask(samples[i], way.coords, streets, projection, extra)
         : null);
 
-    const analysis = { coverVersion, lines: [], openMeters: 0, totalMeters: 0, segmentOpen: [] };
+    const analysis = { coverVersion, mode, city, lines: [], openMeters: 0, totalMeters: 0, segmentOpen: [] };
     ways.forEach((way, i) => {
-        analysis.segmentOpen.push(samples[i]
-            ? addOpenStretches(samples[i], skipped[i], extra, box, analysis, way.coords.length / 2 - 1)
+        analysis.segmentOpen.push(samples[i] && counts(way)
+            ? addOpenStretches(samples[i], skipped[i], extra, box, city, analysis, way.coords.length / 2 - 1)
             : null);
     });
     openByTile.set(key, analysis);
@@ -686,11 +718,11 @@ function sidepathMask(s, coords, streets, projection, extra) {
 // Classifies the samples, adds the open stretches to analysis.lines (only the way's own vertices plus the
 // stretch ends: the samples in between lie on straight pieces) and the lengths on the tile to the totals.
 // Returns the open share of each of the way's segments.
-function addOpenStretches(s, skipped, extra, box, analysis, segmentCount) {
+function addOpenStretches(s, skipped, extra, box, city, analysis, segmentCount) {
     const count = s.lons.length;
     const state = new Uint8Array(count);
     for (let i = 0; i < count; i++) {
-        state[i] = skipped?.[i] || !insideBounds(s.lons[i], s.lats[i]) ? OUTSIDE
+        state[i] = skipped?.[i] || !insideCity(city, s.lons[i], s.lats[i]) ? OUTSIDE
             : isTravelled(s.lons[i], s.lats[i], extra) ? TRAVELLED
             : OPEN;
     }
@@ -819,7 +851,6 @@ function simplify(line, toleranceMeters) {
 // Per city: even-odd point-in-polygon over all its rings, with the edges sorted into latitude bands so a test
 // only looks at the few edges near the point. The cities do not overlap.
 function indexBounds(collection) {
-    boundsBox = { south: 90, west: 180, north: -90, east: -180 };
     cities = [];
     for (const feature of collection.features) {
         const geometry = feature.geometry;
@@ -832,12 +863,10 @@ function indexBounds(collection) {
             for (let i = 0; i < ring.length; i++) {
                 const [x1, y1] = ring[i];
                 const [x2, y2] = ring[(i + 1) % ring.length];
-                for (const b of [boundsBox, box]) {
-                    b.south = Math.min(b.south, y1);
-                    b.north = Math.max(b.north, y1);
-                    b.west = Math.min(b.west, x1);
-                    b.east = Math.max(b.east, x1);
-                }
+                box.south = Math.min(box.south, y1);
+                box.north = Math.max(box.north, y1);
+                box.west = Math.min(box.west, x1);
+                box.east = Math.max(box.east, x1);
                 const from = Math.floor(Math.min(y1, y2) / BOUNDS_BAND_DEGREES);
                 const to = Math.floor(Math.max(y1, y2) / BOUNDS_BAND_DEGREES);
                 for (let band = from; band <= to; band++) {
@@ -883,21 +912,10 @@ function insideCity(city, lon, lat) {
     return inside;
 }
 
-function insideBounds(lon, lat) {
-    if (!boundsBox || lat < boundsBox.south || lat > boundsBox.north || lon < boundsBox.west || lon > boundsBox.east) {
-        return false;
-    }
-    for (const city of cities) {
-        if (insideCity(city, lon, lat)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // ---- Route planning ----
 // A round trip of about the wanted length inside one city that takes in as many open metres as it can.
-// Graph: every counted way of the city (travelled or not, sidepaths and underpasses too). A route is a triangle
+// Graph: every counted way of the city in the current mode (travelled or not; in "ways" mode sidepaths too;
+// underpasses in both). A route is a triangle
 // start -> A -> B -> start, each leg the cheapest path where open metres cost less and metres already on the
 // route cost more. Tried in several directions, each scaled until its length fits; the one with the most open
 // metres wins. Directions start at a random angle, so asking again gives another route.
@@ -929,7 +947,7 @@ async function planRoute({ seq, city: cityName, lon, lat, meters: wanted }) {
         while (next < keys.length && stillWanted()) {
             const key = keys[next++];
             const ways = await loadTile(key);
-            loaded.push({ key, ways, analysis: analyseTile(key, ways) });
+            loaded.push({ key, ways, analysis: analyseTile(key, ways, city) });
             done++;
             if (done % 10 === 0) {
                 progress(`Loading streets ${done}/${keys.length}`);
@@ -1057,6 +1075,9 @@ function buildGraph(loaded, city, originLat) {
     loaded.forEach(({ key, ways, analysis }, tile) => {
         const box = tileBox(key);
         ways.forEach((way, w) => {
+            if (!counts(way)) {
+                return; // "roads": the route keeps to cycleable streets
+            }
             const c = way.coords;
             const segmentOpen = analysis.segmentOpen[w];
             for (let i = 2; i < c.length; i += 2) {

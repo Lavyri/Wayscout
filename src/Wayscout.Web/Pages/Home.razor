@@ -25,7 +25,7 @@
          CityBounds="_cityBounds"
          OpenRoads="_openRoads"
          SelectedCity="@_city"
-         OnSelectedCityChanged="city => _city = city"
+         OnSelectedCityChanged="SetCityAsync"
          OpenRoadsInfo="@_openRoadsInfo"
          OnToggleOpenRoadsInfo="ToggleOpenRoadsInfoAsync"
          RouteBusy="_routeBusy"
@@ -63,6 +63,7 @@
 
     private ElementReference _mapContainer;
     private IReadOnlyList<Activity> _activities = [];
+    private Guid? _lastImportedId; // drawn in gold
     private IReadOnlyDictionary<ActivityType, int> _typeCounts = new Dictionary<ActivityType, int>();
     private readonly HashSet<ActivityType> _selectedTypes = [.. Enum.GetValues<ActivityType>()];
     private IReadOnlyList<KeyValuePair<int?, int>> _yearCounts = [];
@@ -73,7 +74,7 @@
     private bool _lowHeat;
     private bool _greyMap;
     private bool _cityBounds;
-    private bool _openRoads;
+    private OpenRoadsMode _openRoads = OpenRoadsMode.Off;
     private string? _openRoadsInfo;
     private CancellationTokenSource? _openRoadsInfoRefresh;
     private string _city = MapMenu.Cities[0];
@@ -93,9 +94,10 @@
 
         await RunBusyAsync("Loading map…", async () =>
         {
-            await MapView.InitializeAsync(_mapContainer, _localNames, _lowHeat, _cityBounds, _openRoads);
+            await MapView.InitializeAsync(_mapContainer, _localNames, _lowHeat, _cityBounds, _openRoads, _city);
             await ShowProgressAsync("Loading activities…");
             SetActivities(await Repository.GetAllAsync());
+            _lastImportedId = await Repository.GetLastImportedIdAsync();
 
             // Show the right area first, and let the base map draw it before the heatmap work blocks the page.
             if (GeoBounds.Of(_activities) is { } area)
@@ -203,26 +205,50 @@
         }
     }
 
-    private async Task SetOpenRoadsAsync(bool show)
+    // "Open ways" and "Open roads" exclude each other: turning one on turns the other off.
+    private async Task SetOpenRoadsAsync(OpenRoadsMode mode)
     {
-        _openRoads = show;
-        if (!show)
+        var previous = _openRoads;
+        _openRoads = mode;
+        if (mode == OpenRoadsMode.Off || (previous != OpenRoadsMode.Off && previous != mode))
         {
-            // Turning open roads off also removes the route (the map does the same).
-            CloseOpenRoadsInfo();
+            // Turning off or switching mode also removes the route (the map does the same): it was planned for the
+            // other mode. The open km info is closed when turned off and recounts itself after a switch.
+            if (mode == OpenRoadsMode.Off)
+            {
+                CloseOpenRoadsInfo();
+            }
+
             _hasRoute = false;
             _routeInfo = null;
         }
 
+        await ApplyOpenRoadsAsync();
+    }
+
+    // Only the selected city's street data is loaded, so changing the city reloads the open ways/roads.
+    private async Task SetCityAsync(string city)
+    {
+        _city = city;
+        if (_openRoads != OpenRoadsMode.Off)
+        {
+            await ApplyOpenRoadsAsync();
+        }
+    }
+
+    private async Task ApplyOpenRoadsAsync()
+    {
         try
         {
-            await MapView.SetOpenRoadsAsync(show);
+            await MapView.SetOpenRoadsAsync(_openRoads, _city);
         }
         catch (JSException ex)
         {
-            _status = $"Could not change open roads: {ex.Message}";
+            _status = $"Could not change {OpenLabel.ToLowerInvariant()}: {ex.Message}";
         }
     }
+
+    private string OpenLabel => _openRoads == OpenRoadsMode.Roads ? "Open roads" : "Open ways";
 
     private const int OpenRoadsInfoRefreshMs = 1000;
 
@@ -288,7 +314,7 @@
     {
         if (stats.Total == 0)
         {
-            return "Turn on open roads to count them.";
+            return "Turn on Open ways or Open roads to count them.";
         }
 
         if (stats.Done == 0)
@@ -321,7 +347,7 @@
             var route = await MapView.GenerateRouteAsync(request.City, request.Km);
             _hasRoute = true;
             _routeInfo = string.Create(CultureInfo.InvariantCulture,
-                $"{route.LengthKm:N1} km round trip, {route.OpenKm:N1} km of it on open roads.");
+                $"{route.LengthKm:N1} km round trip, {route.OpenKm:N1} km of it on {OpenLabel.ToLowerInvariant()}.");
             if (route.FromCentre)
             {
                 _routeInfo += $"\nThe map centre is outside {request.City}, so it starts in the middle of the city.";
@@ -382,6 +408,12 @@
         if (summary.Imported.Count > 0)
         {
             await Repository.AddAsync(summary.Imported.ToList());
+            // Several files at once: the most recent recording among them counts as the last imported one.
+            _lastImportedId = summary.Imported
+                .OrderBy(a => a.StartTime is not null)
+                .ThenBy(a => a.StartTime)
+                .Last().Id;
+            await Repository.SetLastImportedIdAsync(_lastImportedId);
             SetActivities([.. _activities, .. summary.Imported]);
             _selectedTypes.UnionWith(summary.Imported.Select(a => a.Type));
             _hiddenYears.ExceptWith(summary.Imported.Select(a => a.Year));
@@ -399,6 +431,7 @@
         }
 
         await Repository.ClearAsync();
+        _lastImportedId = null;
         SetActivities([]);
         await RenderHeatmapAsync(fitToData: false);
         _status = "All data deleted.";
@@ -427,6 +460,8 @@
         _layers = HeatLayerBuilder.Build(visible, _colorMode);
         await ShowProgressAsync("Drawing…");
         await MapView.RenderAsync(_layers, fitToData);
+        // Follows the filters: hidden with its type or year, like its heat lines.
+        await MapView.ShowHighlightAsync(visible.FirstOrDefault(a => a.Id == _lastImportedId)?.Segments);
     }
 
     // Shows the busy indicator and lets the browser paint it before the (single-threaded) work starts.

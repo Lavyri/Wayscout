@@ -36,7 +36,10 @@
     }
 
 .menu-panel {
-    width: 260px;
+    /* 260px normally; wider only when a filter list needs more than two columns (text wraps, it never widens). */
+    width: min-content;
+    min-width: 260px;
+    max-width: calc(100vw - 52px);
     overflow-y: auto;
     padding: 14px 16px;
     border-radius: var(--ui-radius);
@@ -136,6 +139,15 @@ section {
         border-bottom: 1px solid var(--ui-border);
     }
 
+    /* More than 4 entries: top to bottom in columns of 4, further columns to the right. */
+    .filter-list.filter-columns {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-rows: repeat(4, auto);
+        grid-auto-columns: minmax(110px, 1fr);
+        column-gap: 16px;
+    }
+
     .filter-list label {
         display: flex;
         align-items: center;
@@ -179,6 +191,23 @@ section {
 }
 
     .toggle-row .toggle {
+        margin-bottom: 0;
+    }
+
+/* Map toggles in two columns side by side: display options left, open ways/roads right. */
+.toggle-columns {
+    display: flex;
+    column-gap: 20px;
+    margin-bottom: 10px;
+}
+
+.toggle-column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+    .toggle-columns .toggle, .toggle-columns .toggle-row {
         margin-bottom: 0;
     }
 
