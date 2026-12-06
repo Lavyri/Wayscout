@@ -10,10 +10,17 @@ public interface IMapView
     /// <param name="localNames">Show place names in the local language instead of English.</param>
     /// <param name="lowHeat">Draw the heat lines thinner, so the base map stays readable.</param>
     /// <param name="cityBounds">Show the official borders of the supported German cities.</param>
-    Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds);
+    /// <param name="openRoads">Draw the streets inside those cities that no drawn activity used.</param>
+    Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds, bool openRoads);
 
     /// <summary>Shows or hides the city borders (Berlin, Munich, Leipzig, Dresden, Hamburg, Frankfurt am Main).</summary>
     Task SetCityBoundsAsync(bool show);
+
+    /// <summary>
+    /// Shows or hides, in red, the streets inside the city borders that none of the drawn activities used.
+    /// Follows the heat filters (types, years) and the base map's streets in view.
+    /// </summary>
+    Task SetOpenRoadsAsync(bool show);
 
     Task SetLocalNamesAsync(bool localNames);
 

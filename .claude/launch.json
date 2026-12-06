@@ -6,6 +6,13 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "src/Wayscout.Web", "--launch-profile", "http"],
       "port": 5084
+    },
+    {
+      "name": "wayscout-web-alt",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Wayscout.Web", "--launch-profile", "http", "--urls", "http://localhost:5086"],
+      "port": 5086,
+      "autoPort": false
     }
   ]
 }

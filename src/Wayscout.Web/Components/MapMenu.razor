@@ -93,6 +93,11 @@
                        @onchange="e => OnCityBoundsChanged.InvokeAsync(e.Value is true)" />
                 <span>City bounds</span>
             </label>
+            <label class="toggle" title="Streets and paths inside the city bounds that none of the shown activities used, in red. Loads detailed street data for the cities in view (a few MB per district).">
+                <input type="checkbox" checked="@OpenRoads"
+                       @onchange="e => OnOpenRoadsChanged.InvokeAsync(e.Value is true)" />
+                <span>Open roads</span>
+            </label>
         </section>
 
         @if (TypeCounts.Count > 0)
@@ -190,6 +195,9 @@
     /// <summary>Official borders of Berlin, Munich, Leipzig, Dresden, Hamburg and Frankfurt am Main.</summary>
     [Parameter] public bool CityBounds { get; set; }
 
+    /// <summary>Streets inside the city borders that none of the shown activities used, drawn in red.</summary>
+    [Parameter] public bool OpenRoads { get; set; }
+
     [Parameter] public bool IsBusy { get; set; }
 
     [Parameter] public string? Status { get; set; }
@@ -213,6 +221,8 @@
     [Parameter] public EventCallback<bool> OnGreyMapChanged { get; set; }
 
     [Parameter] public EventCallback<bool> OnCityBoundsChanged { get; set; }
+
+    [Parameter] public EventCallback<bool> OnOpenRoadsChanged { get; set; }
 
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 

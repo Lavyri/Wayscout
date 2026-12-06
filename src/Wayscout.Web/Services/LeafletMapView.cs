@@ -10,14 +10,18 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
 {
     private IJSObjectReference? _module;
 
-    public async Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds)
+    public async Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds,
+        bool openRoads)
     {
         _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/heatmapView.js");
-        await _module.InvokeVoidAsync("init", container, localNames, lowHeat, cityBounds);
+        await _module.InvokeVoidAsync("init", container, localNames, lowHeat, cityBounds, openRoads);
     }
 
     public async Task SetCityBoundsAsync(bool show) =>
         await Module.InvokeVoidAsync("setCityBounds", show);
+
+    public async Task SetOpenRoadsAsync(bool show) =>
+        await Module.InvokeVoidAsync("setOpenRoads", show);
 
     public async Task SetLocalNamesAsync(bool localNames) =>
         await Module.InvokeVoidAsync("setLocalNames", localNames);

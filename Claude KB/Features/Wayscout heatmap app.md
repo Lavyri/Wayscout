@@ -186,6 +186,40 @@ same origin as dev server): Leaflet canvas blocked the page **~200 ms after ever
   `L.Map.prototype._fireDOMEvent` and dispatching a click on the container.
 See [[Blazor WebAssembly JS interop is slow for large number arrays]].
 
+## Open roads (added 2026-12-06, reworked same day)
+- Map toggle "Open roads" (after "City bounds"): ways inside the city bounds that no **drawn** activity used
+  (follows type/year filters), in red (#e03131), layer between city bounds and heat lines in the heat MapLibre map.
+- **v1 used `baseMap.querySourceFeatures`** -> user reported many ways missing and no detail when zoomed out.
+  Causes found: (1) class filter dropped footways/cycleways/paths/service roads (~1/3 of features in a Mitte tile),
+  also service roads tagged `access=no` (base map draws them, often foot=permissive); (2) zoomed out the loaded
+  tiles only have big roads (z13 already drops most paths, z12 has no service/paths) -> **only z14 is complete**;
+  (3) 15 m cells + 3x3 neighbours reached ~40 m, so a walked street 25 m away marked the parallel one as done.
+- **Now:** `wwwroot/js/openRoadsWorker.js` (module worker) fetches the base map's **z14 tiles itself** for the view
+  (only tiles overlapping a city polygon, nearest first, 6 parallel, cache 3000 tiles), decodes them with own
+  `mvt.js` (minimal MVT/protobuf decoder, transportation layer only), filters, clips, compares, simplifies.
+  Tile URL template taken from `baseMap.getSource("openmaptiles").tiles[0]` (OpenFreeMap changes it per planet build).
+  Max 1500 tiles per view, else Leaflet control hint "zoom in to a city"; progress "loading streets n/N" bottom-left.
+- Ways: trunk, primary, secondary, tertiary, minor, service, track, path (incl. steps, access=no); not: motorway,
+  rail/transit/ferry, *_construction, tunnels (base map hides them), subclass platform/corridor, indoor=1.
+- Coverage: heat lines rasterised to 5 m cells (only near city bboxes); way sampled every 10 m, travelled if a
+  covered cell lies within 15 m (disc of offsets). Crossed-only (<80 m travelled between open) -> red;
+  open < 30 m next to travelled -> dropped. Output = way vertices + stretch ends, Douglas-Peucker at 0.5 px
+  (tolerance rounded to powers of 2), lines < 1 px dropped.
+- **Hand-over:** one GeoJSON feature per tile (id = x*65536+y), page applies `source.updateData({remove, add})`
+  batches every 250 ms. Re-sending everything with `setData` froze the page up to 1.3 s with all of Berlin;
+  incremental: 0 long tasks. Worker owns the "what is shown" state, so the page applies every batch regardless
+  of seq. **MapLibre 5.24 `updateData` throws** (`getNorth` of undefined in `shouldReloadTile`) for a feature
+  with an empty MultiLineString -> tiles without open stretches get no feature, and only added ids are removed.
+- All of Berlin: ~481 tiles, ~25-30 s to fill in progressively (tiles 35-540 KB each, est. tens of MB total,
+  shared HTTP cache with the base map).
+- Gotchas: the dev server serves JS modules under **fingerprinted** URLs (`heatmapView.<hash>.js`, import map)
+  fixed at build time -> after editing a `.js` file, restart `dotnet run`; a page reload keeps the old code.
+  The worker and `mvt.js` load by plain name (no import map in workers); publish output keeps plain names too.
+  In the browser pane `javascript_tool` runs in an isolated world (page `window` globals not visible, page
+  `console.log` not captured); pass debug values through the DOM (`document.body.dataset`). Test modules
+  without restart by importing a Blob URL of the fetched source. Stopping the dev server can leave the
+  `blazor-gateway.dll` child holding the port.
+
 ## Where import/draw time goes (measured 2026-11-30, Release, no AOT)
 - **Import:** 500 synthetic GPX files (80 MB, 776k points, 1 trkpt per 10 m with ele+time) took **38.7 s**
   (~77 ms/file). Reading + regex-parsing the same files in plain JS: 0.44 s. So the cost is .NET in the WASM
