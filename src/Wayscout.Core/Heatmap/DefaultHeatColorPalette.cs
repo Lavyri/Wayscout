@@ -3,7 +3,8 @@ using Wayscout.Core.Activities;
 namespace Wayscout.Core.Heatmap;
 
 /// <summary>
-/// Combined: yellow for rarely used paths, through orange to deep red for the busiest.
+/// Combined: a red-leaning violet, light for rarely used paths to deep purple for the busiest. Kept away from
+/// blue so routes do not blend into rivers and lakes on the base map.
 /// By type: one hue per type, from light (rarely used) to dark (busiest).
 /// </summary>
 public sealed class DefaultHeatColorPalette : IHeatColorPalette
@@ -18,7 +19,7 @@ public sealed class DefaultHeatColorPalette : IHeatColorPalette
             [ActivityType.Other] = new GradientColorScale("#9775fa", "#7048e8", "#2b1170"),   // violet
         };
 
-    public IHeatColorScale Combined { get; } = new GradientColorScale("#ffd000", "#ff9800", "#e52b00", "#9b0000");
+    public IHeatColorScale Combined { get; } = new GradientColorScale("#cc5de8", "#9c36b5", "#4a0d63");
 
     public IHeatColorScale ForType(ActivityType type) => ByType.GetValueOrDefault(type, Combined);
 }

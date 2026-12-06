@@ -18,8 +18,10 @@
          HiddenYears="_hiddenYears"
          Layers="_layers"
          ColorByType="@(_colorMode == HeatColorMode.ByActivityType)"
+         LowHeat="_lowHeat"
          LocalNames="_localNames"
          GreyMap="_greyMap"
+         CityBounds="_cityBounds"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
@@ -27,8 +29,10 @@
          OnSetAllTypes="SetAllTypesAsync"
          OnSetAllYears="SetAllYearsAsync"
          OnColorByTypeChanged="SetColorByTypeAsync"
+         OnLowHeatChanged="SetLowHeatAsync"
          OnLocalNamesChanged="SetLocalNamesAsync"
          OnGreyMapChanged="grey => _greyMap = grey"
+         OnCityBoundsChanged="SetCityBoundsAsync"
          OnImport="ImportAsync"
          OnClearAll="ClearAllAsync"
          OnDismissStatus="() => _status = null" />
@@ -53,7 +57,9 @@
     private IReadOnlyList<HeatLayer> _layers = [];
     private HeatColorMode _colorMode = HeatColorMode.Combined;
     private bool _localNames;
+    private bool _lowHeat;
     private bool _greyMap;
+    private bool _cityBounds;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;
@@ -67,7 +73,7 @@
 
         await RunBusyAsync("Loading map…", async () =>
         {
-            await MapView.InitializeAsync(_mapContainer, _localNames);
+            await MapView.InitializeAsync(_mapContainer, _localNames, _lowHeat, _cityBounds);
             await ShowProgressAsync("Loading activities…");
             SetActivities(await Repository.GetAllAsync());
 
@@ -147,6 +153,33 @@
         catch (JSException ex)
         {
             _status = $"Could not change map labels: {ex.Message}";
+        }
+    }
+
+    // Only a paint change on the existing lines: no rebuild, so no busy indicator.
+    private async Task SetLowHeatAsync(bool lowHeat)
+    {
+        _lowHeat = lowHeat;
+        try
+        {
+            await MapView.SetLowHeatAsync(lowHeat);
+        }
+        catch (JSException ex)
+        {
+            _status = $"Could not change heat lines: {ex.Message}";
+        }
+    }
+
+    private async Task SetCityBoundsAsync(bool show)
+    {
+        _cityBounds = show;
+        try
+        {
+            await MapView.SetCityBoundsAsync(show);
+        }
+        catch (JSException ex)
+        {
+            _status = $"Could not change city bounds: {ex.Message}";
         }
     }
 

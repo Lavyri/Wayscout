@@ -4,7 +4,7 @@ namespace Wayscout.Core.Heatmap;
 
 public enum HeatColorMode
 {
-    /// <summary>One heatmap over all visible activities, coloured yellow to red.</summary>
+    /// <summary>One heatmap over all visible activities, coloured light violet to deep purple.</summary>
     Combined,
 
     /// <summary>One heatmap per activity type, each in its own hue from light to dark.</summary>

@@ -88,6 +88,11 @@
                        @onchange="e => OnGreyMapChanged.InvokeAsync(e.Value is true)" />
                 <span>Grey map</span>
             </label>
+            <label class="toggle" title="Berlin, Munich, Leipzig, Dresden, Hamburg, Frankfurt am Main">
+                <input type="checkbox" checked="@CityBounds"
+                       @onchange="e => OnCityBoundsChanged.InvokeAsync(e.Value is true)" />
+                <span>City bounds</span>
+            </label>
         </section>
 
         @if (TypeCounts.Count > 0)
@@ -98,6 +103,11 @@
                     <input type="checkbox" checked="@ColorByType" disabled="@IsBusy"
                            @onchange="e => OnColorByTypeChanged.InvokeAsync(e.Value is true)" />
                     <span>Color by activity type</span>
+                </label>
+                <label class="toggle">
+                    <input type="checkbox" checked="@LowHeat"
+                           @onchange="e => OnLowHeatChanged.InvokeAsync(e.Value is true)" />
+                    <span>Low heat (thin busy paths)</span>
                 </label>
                 @foreach (var layer in Layers.Where(l => l.Heatmap.MaxCount > 0))
                 {
@@ -168,11 +178,17 @@
 
     [Parameter] public bool ColorByType { get; set; }
 
+    /// <summary>Thinner heat lines, so streets and labels underneath stay readable.</summary>
+    [Parameter] public bool LowHeat { get; set; }
+
     /// <summary>Place names in the local language; English otherwise.</summary>
     [Parameter] public bool LocalNames { get; set; }
 
     /// <summary>Greyscale base map, so the heat colours stand out more.</summary>
     [Parameter] public bool GreyMap { get; set; }
+
+    /// <summary>Official borders of Berlin, Munich, Leipzig, Dresden, Hamburg and Frankfurt am Main.</summary>
+    [Parameter] public bool CityBounds { get; set; }
 
     [Parameter] public bool IsBusy { get; set; }
 
@@ -190,9 +206,13 @@
 
     [Parameter] public EventCallback<bool> OnColorByTypeChanged { get; set; }
 
+    [Parameter] public EventCallback<bool> OnLowHeatChanged { get; set; }
+
     [Parameter] public EventCallback<bool> OnLocalNamesChanged { get; set; }
 
     [Parameter] public EventCallback<bool> OnGreyMapChanged { get; set; }
+
+    [Parameter] public EventCallback<bool> OnCityBoundsChanged { get; set; }
 
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 

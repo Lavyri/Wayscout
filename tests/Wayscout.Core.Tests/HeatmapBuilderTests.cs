@@ -32,6 +32,19 @@ public class HeatmapBuilderTests
     }
 
     [Fact]
+    public void Lines_carry_the_number_of_activities_sharing_them()
+    {
+        var shared = GpxTestData.Line(Start, 30);
+        var detour = GpxTestData.Line(new GeoPoint(48.15, 11.575), 30);
+
+        var activities = Enumerable.Range(0, 4).Select(_ => Activity(shared)).Append(Activity(detour));
+        var result = _builder.Build(activities);
+
+        Assert.All(result.Lines.Where(l => l.Points.Contains(shared[10])), l => Assert.Equal(4, l.MinCount));
+        Assert.Equal(1, Assert.Single(result.Lines, l => l.Points.Contains(detour[10])).MinCount);
+    }
+
+    [Fact]
     public void Same_activity_crossing_a_cell_twice_counts_once()
     {
         var outAndBack = GpxTestData.Line(Start, 20);
