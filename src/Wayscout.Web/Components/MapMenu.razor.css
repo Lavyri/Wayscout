@@ -171,6 +171,94 @@ section {
         margin: 0;
     }
 
+.toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+    .toggle-row .toggle {
+        margin-bottom: 0;
+    }
+
+.info-button {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--ui-muted);
+    border-radius: 50%;
+    background: var(--ui-bg);
+    color: var(--ui-muted);
+    font: italic 600 11px/1 Georgia, serif;
+    cursor: pointer;
+}
+
+    .info-button:hover, .info-button[aria-expanded=true] {
+        border-color: var(--ui-text);
+        color: var(--ui-text);
+    }
+
+    .info-button:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+.info-text {
+    margin: -4px 0 10px;
+    font-size: 13px;
+}
+
+.route-panel {
+    padding: 10px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+}
+
+.route-fields {
+    display: flex;
+    gap: 8px;
+}
+
+    .route-fields .field {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .route-fields .route-km {
+        flex: 0 0 72px;
+    }
+
+    .field input {
+        padding: 6px;
+        border: 1px solid var(--ui-border);
+        border-radius: 6px;
+        font: inherit;
+        min-width: 0;
+    }
+
+.route-info {
+    margin-top: 8px;
+    white-space: pre-line;
+}
+
+.route-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+    .route-actions .button {
+        border: 1px solid var(--ui-border);
+        background: var(--ui-bg);
+        color: var(--ui-text);
+        padding: 6px 8px;
+    }
+
+        .route-actions .button:hover {
+            background: #f3f4f6;
+        }
+
 .legend + .legend {
     margin-top: 10px;
 }

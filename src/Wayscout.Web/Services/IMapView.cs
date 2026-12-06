@@ -22,6 +22,27 @@ public interface IMapView
     /// </summary>
     Task SetOpenRoadsAsync(bool show);
 
+    /// <summary>
+    /// Length of the open and of all counted streets of the whole <paramref name="city"/> (open roads must be on).
+    /// The first call for a city starts counting (loads all its street data); later calls return the counts so far.
+    /// </summary>
+    Task<CityOpenRoadsStats> GetCityOpenRoadsStatsAsync(string city);
+
+    /// <summary>Stops counting a city (no more street data is loaded for it).</summary>
+    Task StopCityStatsAsync();
+
+    /// <summary>
+    /// Plans and draws a round trip of about <paramref name="km"/> inside <paramref name="city"/> (a name from the
+    /// city bounds) over as many open roads as possible, starting at the map centre if it lies in the city, else
+    /// in the middle of the city. Throws <see cref="Microsoft.JSInterop.JSException"/> if no route can be found.
+    /// </summary>
+    Task<RouteSummary> GenerateRouteAsync(string city, int km);
+
+    /// <summary>Saves the planned route as a GPX file (browser download).</summary>
+    Task DownloadRouteAsync();
+
+    Task ClearRouteAsync();
+
     Task SetLocalNamesAsync(bool localNames);
 
     /// <summary>Thinner, lighter heat lines (<c>true</c>) or the normal ones.</summary>

@@ -55,6 +55,12 @@ const OPEN_ROADS_LAYER = "open-roads-lines";
 const OPEN_ROADS_TOLERANCE_PX = 0.5;
 const LEAFLET_METERS_PER_PIXEL_AT_ZOOM_0 = 156543.03392;
 
+// Round trip over open roads, planned by the same worker; drawn above the heat lines, downloadable as GPX.
+const ROUTE_SOURCE = "route";
+const ROUTE_CASING_LAYER = "route-casing";
+const ROUTE_LAYER = "route-line";
+const ROUTE_START_LAYER = "route-start";
+
 let map;
 let baseMap;
 let heatMap;
@@ -70,6 +76,14 @@ let openRoadsWorker = null;
 let openRoadsSeq = 0;
 let openRoadsCoverSent = false;
 let openRoadsStatus = null;
+const openRoadsStatusText = { view: null, route: null };
+// Whole-city counts for the "i" next to the toggle: { seq, city, done, total, failed, openMeters, totalMeters }.
+let cityStats = null;
+let cityStatsSeq = 0;
+// Planned round trip: { coordinates: [[lon, lat], ...], lengthMeters, openMeters, city }.
+let route = null;
+let routeSeq = 0;
+let routeRequest = null; // { seq, resolve, reject } of the route being planned
 
 export function init(element, localNames, lowHeat, cityBounds, openRoads) {
     useLocalNames = localNames;
@@ -108,6 +122,7 @@ function createHeatStyle() {
             [HEAT_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
             [CITY_BOUNDS_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
             [OPEN_ROADS_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+            [ROUTE_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [{
             id: CITY_BOUNDS_LAYER,
@@ -135,6 +150,28 @@ function createHeatStyle() {
             // Coolest first: higher sort keys are drawn on top.
             layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "order"] },
             paint: { "line-color": ["get", "color"], ...heatPaint() },
+        }, {
+            // Planned route on top of everything: bright yellow on a black casing, visible on red, violet and
+            // the light base map alike.
+            id: ROUTE_CASING_LAYER,
+            type: "line",
+            source: ROUTE_SOURCE,
+            filter: ["==", ["geometry-type"], "LineString"],
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": "#111111", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 4, 15, 8] },
+        }, {
+            id: ROUTE_LAYER,
+            type: "line",
+            source: ROUTE_SOURCE,
+            filter: ["==", ["geometry-type"], "LineString"],
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": "#ffe600", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2, 15, 4.5] },
+        }, {
+            id: ROUTE_START_LAYER,
+            type: "circle",
+            source: ROUTE_SOURCE,
+            filter: ["==", ["geometry-type"], "Point"],
+            paint: { "circle-radius": 6, "circle-color": "#ffe600", "circle-stroke-color": "#111111", "circle-stroke-width": 3 },
         }],
     };
 }
@@ -174,7 +211,7 @@ export async function setOpenRoads(show) {
         const tileUrl = await baseMapTileUrl();
         openRoadsWorker = new Worker(new URL("./openRoadsWorker.js", import.meta.url), { type: "module" });
         openRoadsWorker.onmessage = onOpenRoadsMessage;
-        openRoadsWorker.onerror = event => showOpenRoadsStatus(`Open roads failed: ${event.message ?? "worker error"}`);
+        openRoadsWorker.onerror = event => showOpenRoadsStatus("view", `Open roads failed: ${event.message ?? "worker error"}`);
         openRoadsWorker.postMessage({ type: "init", tileUrl, bounds });
     }
     openRoadsOn = show;
@@ -187,7 +224,9 @@ export async function setOpenRoads(show) {
     } else {
         openRoadsSeq++; // drops results still on their way
         openRoadsWorker?.postMessage({ type: "view", seq: openRoadsSeq, south: 0, west: 0, north: 0, east: 0, tolerance: 0 });
-        showOpenRoadsStatus(null);
+        stopCityStats();
+        showOpenRoadsStatus("view", null);
+        clearRoute();
     }
 }
 
@@ -260,17 +299,148 @@ function onOpenRoadsMessage({ data }) {
         });
         return;
     }
+    if (data.type === "cityStats") {
+        if (cityStats && data.seq === cityStats.seq) {
+            Object.assign(cityStats, data);
+        }
+        return;
+    }
+    if (data.type.startsWith("route")) {
+        onRouteMessage(data);
+        return;
+    }
     if (data.seq !== openRoadsSeq || !openRoadsOn) {
         return; // for an older view
     }
     if (data.type === "progress") {
         const failed = data.failed > 0 ? `, ${data.failed} failed` : "";
-        showOpenRoadsStatus(data.done < data.total || data.failed > 0
+        showOpenRoadsStatus("view", data.done < data.total || data.failed > 0
             ? `Open roads: loading streets ${data.done}/${data.total}${failed}`
             : null);
     } else if (data.type === "tooMany") {
-        showOpenRoadsStatus("Open roads: zoom in to a city to see them");
+        showOpenRoadsStatus("view", "Open roads: zoom in to a city to see them");
     }
+}
+
+// Open and total km of the whole city (a name from the city bounds), whatever is in view. The first call for a
+// city starts counting in the worker (it loads all the city's street tiles); later calls return the counts so
+// far: { done, total, failed, openKm, totalKm } (done < total while counting).
+export function getCityOpenRoadsStats(city) {
+    if (!openRoadsWorker || !openRoadsOn) {
+        return { done: 0, total: 0, failed: 0, openKm: 0, totalKm: 0 };
+    }
+    if (cityStats?.city !== city) {
+        cityStats = { seq: ++cityStatsSeq, city, done: 0, total: 1, failed: 0, openMeters: 0, totalMeters: 0 };
+        openRoadsWorker.postMessage({ type: "cityStats", seq: cityStats.seq, city });
+    }
+    return {
+        done: cityStats.done,
+        total: cityStats.total,
+        failed: cityStats.failed,
+        openKm: cityStats.openMeters / 1000,
+        totalKm: cityStats.totalMeters / 1000,
+    };
+}
+
+// Stops counting (the info was closed), so no more tiles are loaded for it.
+export function stopCityStats() {
+    cityStats = null;
+    openRoadsWorker?.postMessage({ type: "cityStats", seq: ++cityStatsSeq, city: null });
+}
+
+// Plans a round trip of about `km` inside the city, from the map centre if it lies in that city (else from the
+// city centre), over as many open roads as possible. Resolves to { lengthKm, openKm, fromCentre } once it is
+// drawn; a newer request rejects the older one.
+export function generateRoute(city, km) {
+    if (!openRoadsWorker || !openRoadsOn) {
+        return Promise.reject(new Error("Turn on Open roads first."));
+    }
+    routeRequest?.reject(new Error("Replaced by a newer route request."));
+    const seq = ++routeSeq;
+    const centre = map.getCenter();
+    return new Promise((resolve, reject) => {
+        routeRequest = { seq, city, resolve, reject };
+        showOpenRoadsStatus("route", "Route: loading streets…");
+        openRoadsWorker.postMessage({ type: "route", seq, city, lon: centre.lng, lat: centre.lat, meters: km * 1000 });
+    });
+}
+
+function onRouteMessage(data) {
+    if (!routeRequest || data.seq !== routeRequest.seq) {
+        return;
+    }
+    if (data.type === "routeProgress") {
+        showOpenRoadsStatus("route", `Route: ${data.text}`);
+        return;
+    }
+    const request = routeRequest;
+    routeRequest = null;
+    showOpenRoadsStatus("route", null);
+    if (data.type === "routeError") {
+        request.reject(new Error(data.message));
+        return;
+    }
+    const coordinates = toLonLatLines(data.coordinates, [data.coordinates.length / 2])[0];
+    route = { coordinates, lengthMeters: data.lengthMeters, openMeters: data.openMeters, city: request.city };
+    heatMap.getSource(ROUTE_SOURCE).setData({
+        type: "FeatureCollection",
+        features: [
+            { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates } },
+            { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: coordinates[0] } },
+        ],
+    });
+    const lons = coordinates.map(c => c[0]), lats = coordinates.map(c => c[1]);
+    map.fitBounds([[Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]], { padding: [40, 40] });
+    request.resolve({ lengthKm: data.lengthMeters / 1000, openKm: data.openMeters / 1000, fromCentre: data.fromCentre });
+}
+
+export function clearRoute() {
+    routeRequest?.reject(new Error("Route cancelled."));
+    routeRequest = null;
+    routeSeq++;
+    openRoadsWorker?.postMessage({ type: "route-cancel" });
+    showOpenRoadsStatus("route", null);
+    route = null;
+    heatMap?.getSource(ROUTE_SOURCE)?.setData({ type: "FeatureCollection", features: [] });
+}
+
+// Saves the planned route as a GPX track (what navigation apps and watches import).
+export function downloadRoute() {
+    if (!route) {
+        return;
+    }
+    const km = Math.round(route.lengthMeters / 1000);
+    const date = new Date().toISOString().slice(0, 10);
+    const name = `Wayscout open roads ${route.city} ${km} km`;
+    const points = route.coordinates
+        .map(([lon, lat]) => `      <trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"/>`)
+        .join("\n");
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Wayscout" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${escapeXml(name)}</name>
+    <time>${new Date().toISOString()}</time>
+  </metadata>
+  <trk>
+    <name>${escapeXml(name)}</name>
+    <trkseg>
+${points}
+    </trkseg>
+  </trk>
+</gpx>
+`;
+    const url = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wayscout-open-roads-${route.city.toLowerCase().replace(/[^a-z0-9äöüß]+/g, "-")}-${km}km-${date}.gpx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escapeXml(text) {
+    return text.replace(/[<>&"']/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]);
 }
 
 function toLonLatLines(coordinates, lineLengths) {
@@ -286,8 +456,11 @@ function toLonLatLines(coordinates, lineLengths) {
     return lines;
 }
 
-// Small text box at the bottom left of the map; null hides it.
-function showOpenRoadsStatus(text) {
+// Small text box at the bottom left of the map, one line for the view and one for route planning; null clears
+// the line, the box hides when both are empty.
+function showOpenRoadsStatus(slot, line) {
+    openRoadsStatusText[slot] = line;
+    const text = [openRoadsStatusText.view, openRoadsStatusText.route].filter(Boolean).join("\n");
     if (!openRoadsStatus) {
         const Status = L.Control.extend({
             onAdd: () => L.DomUtil.create("div", "open-roads-status"),

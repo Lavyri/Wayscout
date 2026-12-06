@@ -23,6 +23,21 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
     public async Task SetOpenRoadsAsync(bool show) =>
         await Module.InvokeVoidAsync("setOpenRoads", show);
 
+    public async Task<CityOpenRoadsStats> GetCityOpenRoadsStatsAsync(string city) =>
+        await Module.InvokeAsync<CityOpenRoadsStats>("getCityOpenRoadsStats", city);
+
+    public async Task StopCityStatsAsync() =>
+        await Module.InvokeVoidAsync("stopCityStats");
+
+    public async Task<RouteSummary> GenerateRouteAsync(string city, int km) =>
+        await Module.InvokeAsync<RouteSummary>("generateRoute", city, km);
+
+    public async Task DownloadRouteAsync() =>
+        await Module.InvokeVoidAsync("downloadRoute");
+
+    public async Task ClearRouteAsync() =>
+        await Module.InvokeVoidAsync("clearRoute");
+
     public async Task SetLocalNamesAsync(bool localNames) =>
         await Module.InvokeVoidAsync("setLocalNames", localNames);
 
