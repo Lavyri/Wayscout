@@ -46,6 +46,15 @@ const CITY_BOUNDS_SOURCE = "city-bounds";
 const CITY_BOUNDS_LAYER = "city-bounds-lines";
 const CITY_BOUNDS_URL = "data/city-bounds.json";
 
+// "Open roads": streets and ways inside the city bounds that none of the drawn activities used, in red.
+// Worked out in openRoadsWorker.js from the base map's own vector tiles at their most detailed level, so every
+// footway and side street shows at any zoom. Recomputed when the map has moved and when the heat lines change.
+const OPEN_ROADS_SOURCE = "open-roads";
+const OPEN_ROADS_LAYER = "open-roads-lines";
+// Simplification tolerance for the red lines, in screen pixels: finer detail would not show.
+const OPEN_ROADS_TOLERANCE_PX = 0.5;
+const LEAFLET_METERS_PER_PIXEL_AT_ZOOM_0 = 156543.03392;
+
 let map;
 let baseMap;
 let heatMap;
@@ -53,9 +62,16 @@ let heatReady;
 let baseStyleReady = false;
 let useLocalNames = false;
 let useLowHeat = false;
-let cityBoundsLoaded = false;
+let cityBoundsData;
+let cityBoundsShown = false;
+let heatLines = [];
+let openRoadsOn = false;
+let openRoadsWorker = null;
+let openRoadsSeq = 0;
+let openRoadsCoverSent = false;
+let openRoadsStatus = null;
 
-export function init(element, localNames, lowHeat, cityBounds) {
+export function init(element, localNames, lowHeat, cityBounds, openRoads) {
     useLocalNames = localNames;
     useLowHeat = lowHeat;
     map = L.map(element, { zoomControl: false }).setView([50.5, 10], 5);
@@ -72,8 +88,16 @@ export function init(element, localNames, lowHeat, cityBounds) {
         .addTo(map)
         .getMaplibreMap();
     heatReady = new Promise(resolve => heatMap.once("load", resolve));
+    map.on("moveend", () => {
+        if (openRoadsOn) {
+            requestOpenRoads();
+        }
+    });
     if (cityBounds) {
         setCityBounds(true);
+    }
+    if (openRoads) {
+        setOpenRoads(true);
     }
 }
 
@@ -83,6 +107,7 @@ function createHeatStyle() {
         sources: {
             [HEAT_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
             [CITY_BOUNDS_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+            [OPEN_ROADS_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [{
             id: CITY_BOUNDS_LAYER,
@@ -91,6 +116,18 @@ function createHeatStyle() {
             layout: { visibility: "none", "line-join": "round" },
             // line-dasharray is in multiples of the line width: 3 width-long dashes, 2 width-long gaps.
             paint: { "line-color": "#000000", "line-width": 4, "line-dasharray": [3, 2], "line-opacity": 0.85 },
+        }, {
+            // Under the heat lines: where a heat line ends on a red street, the travelled part stays on top.
+            id: OPEN_ROADS_LAYER,
+            type: "line",
+            source: OPEN_ROADS_SOURCE,
+            layout: { visibility: "none", "line-cap": "round", "line-join": "round" },
+            paint: {
+                "line-color": "#e03131",
+                // Thin when zoomed out: with every footway drawn, the network is dense.
+                "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.5, 12, 1, 15, 2.5, 17, 3.5],
+                "line-opacity": 0.9,
+            },
         }, {
             id: "heat-lines",
             type: "line",
@@ -106,14 +143,160 @@ function heatPaint() {
     return useLowHeat ? LOW_HEAT_PAINT : HEAT_PAINT;
 }
 
+// Loaded once, the first time "City bounds" or "Open roads" is turned on; shared by both.
+function loadCityBounds() {
+    cityBoundsData ??= fetch(new URL(CITY_BOUNDS_URL, document.baseURI)).then(response => {
+        if (!response.ok) {
+            throw new Error(`City bounds could not be loaded (HTTP ${response.status}).`);
+        }
+        return response.json();
+    }).catch(error => {
+        cityBoundsData = undefined; // try again next time
+        throw error;
+    });
+    return cityBoundsData;
+}
+
 export async function setCityBounds(show) {
     await heatReady;
-    if (show && !cityBoundsLoaded) {
-        cityBoundsLoaded = true;
-        // Absolute URL: MapLibre loads it in a worker, which does not know the page's base address.
-        heatMap.getSource(CITY_BOUNDS_SOURCE).setData(new URL(CITY_BOUNDS_URL, document.baseURI).href);
+    if (show && !cityBoundsShown) {
+        heatMap.getSource(CITY_BOUNDS_SOURCE).setData(await loadCityBounds());
+        cityBoundsShown = true;
     }
     heatMap.setLayoutProperty(CITY_BOUNDS_LAYER, "visibility", show ? "visible" : "none");
+}
+
+export async function setOpenRoads(show) {
+    await heatReady;
+    if (show && !openRoadsWorker) {
+        const bounds = await loadCityBounds();
+        // The base map's tile URL template (OpenFreeMap changes it with every planet update).
+        const tileUrl = await baseMapTileUrl();
+        openRoadsWorker = new Worker(new URL("./openRoadsWorker.js", import.meta.url), { type: "module" });
+        openRoadsWorker.onmessage = onOpenRoadsMessage;
+        openRoadsWorker.onerror = event => showOpenRoadsStatus(`Open roads failed: ${event.message ?? "worker error"}`);
+        openRoadsWorker.postMessage({ type: "init", tileUrl, bounds });
+    }
+    openRoadsOn = show;
+    heatMap.setLayoutProperty(OPEN_ROADS_LAYER, "visibility", show ? "visible" : "none");
+    if (show) {
+        if (!openRoadsCoverSent) {
+            sendOpenRoadsCover();
+        }
+        requestOpenRoads();
+    } else {
+        openRoadsSeq++; // drops results still on their way
+        openRoadsWorker?.postMessage({ type: "view", seq: openRoadsSeq, south: 0, west: 0, north: 0, east: 0, tolerance: 0 });
+        showOpenRoadsStatus(null);
+    }
+}
+
+function baseMapTileUrl() {
+    return new Promise(resolve => {
+        const read = () => baseMap.getSource("openmaptiles")?.tiles?.[0];
+        if (read()) {
+            resolve(read());
+            return;
+        }
+        const check = () => {
+            if (read()) {
+                baseMap.off("sourcedata", check);
+                resolve(read());
+            }
+        };
+        baseMap.on("sourcedata", check);
+    });
+}
+
+// Heat lines as one transferable buffer, for the worker to know where activities went.
+function sendOpenRoadsCover() {
+    let total = 0;
+    for (const line of heatLines) {
+        total += line.length * 2;
+    }
+    const coordinates = new Float64Array(total);
+    const lineLengths = new Uint32Array(heatLines.length);
+    let offset = 0;
+    heatLines.forEach((line, i) => {
+        for (const [lon, lat] of line) {
+            coordinates[offset++] = lon;
+            coordinates[offset++] = lat;
+        }
+        lineLengths[i] = line.length;
+    });
+    openRoadsWorker.postMessage({ type: "cover", coordinates, lineLengths }, [coordinates.buffer, lineLengths.buffer]);
+    openRoadsCoverSent = true;
+}
+
+function requestOpenRoads() {
+    if (!openRoadsWorker) {
+        return;
+    }
+    const bounds = map.getBounds();
+    const metersPerPixel = LEAFLET_METERS_PER_PIXEL_AT_ZOOM_0 * Math.cos(map.getCenter().lat * Math.PI / 180)
+        / 2 ** map.getZoom();
+    openRoadsWorker.postMessage({
+        type: "view",
+        seq: ++openRoadsSeq,
+        south: bounds.getSouth(),
+        west: bounds.getWest(),
+        north: bounds.getNorth(),
+        east: bounds.getEast(),
+        tolerance: metersPerPixel * OPEN_ROADS_TOLERANCE_PX,
+    });
+}
+
+function onOpenRoadsMessage({ data }) {
+    if (data.type === "tiles") {
+        // Always applied: the worker tracks what the source holds, so skipping one would leave stale tiles.
+        heatMap.getSource(OPEN_ROADS_SOURCE).updateData({
+            remove: data.remove,
+            add: data.add.map(tile => ({
+                type: "Feature",
+                id: tile.id,
+                properties: {},
+                geometry: { type: "MultiLineString", coordinates: toLonLatLines(tile.coordinates, tile.lineLengths) },
+            })),
+        });
+        return;
+    }
+    if (data.seq !== openRoadsSeq || !openRoadsOn) {
+        return; // for an older view
+    }
+    if (data.type === "progress") {
+        const failed = data.failed > 0 ? `, ${data.failed} failed` : "";
+        showOpenRoadsStatus(data.done < data.total || data.failed > 0
+            ? `Open roads: loading streets ${data.done}/${data.total}${failed}`
+            : null);
+    } else if (data.type === "tooMany") {
+        showOpenRoadsStatus("Open roads: zoom in to a city to see them");
+    }
+}
+
+function toLonLatLines(coordinates, lineLengths) {
+    const lines = new Array(lineLengths.length);
+    let offset = 0;
+    for (let l = 0; l < lines.length; l++) {
+        const points = new Array(lineLengths[l]);
+        for (let p = 0; p < points.length; p++, offset += 2) {
+            points[p] = [coordinates[offset], coordinates[offset + 1]];
+        }
+        lines[l] = points;
+    }
+    return lines;
+}
+
+// Small text box at the bottom left of the map; null hides it.
+function showOpenRoadsStatus(text) {
+    if (!openRoadsStatus) {
+        const Status = L.Control.extend({
+            onAdd: () => L.DomUtil.create("div", "open-roads-status"),
+        });
+        openRoadsStatus = new Status({ position: "bottomleft" }).addTo(map);
+    }
+    const element = openRoadsStatus.getContainer();
+    element.textContent = text ?? "";
+    element.hidden = !text;
 }
 
 export async function setLowHeat(lowHeat) {
@@ -174,6 +357,12 @@ export async function render(groups, fitToData) {
     });
     // Passed as an object, not a URL: MapLibre sends URL-loaded data back from the worker, which costs more.
     heatMap.getSource(HEAT_SOURCE).setData({ type: "FeatureCollection", features });
+
+    heatLines = features.flatMap(feature => feature.geometry.coordinates);
+    openRoadsCoverSent = false;
+    if (openRoadsOn && openRoadsWorker) {
+        sendOpenRoadsCover(); // the worker recomputes its current view
+    }
 
     if (fitToData && bounds.south <= bounds.north) {
         map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], { padding: [30, 30] });

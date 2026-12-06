@@ -22,6 +22,7 @@
          LocalNames="_localNames"
          GreyMap="_greyMap"
          CityBounds="_cityBounds"
+         OpenRoads="_openRoads"
          IsBusy="_isBusy"
          Status="@_status"
          OnToggleType="ToggleTypeAsync"
@@ -33,6 +34,7 @@
          OnLocalNamesChanged="SetLocalNamesAsync"
          OnGreyMapChanged="grey => _greyMap = grey"
          OnCityBoundsChanged="SetCityBoundsAsync"
+         OnOpenRoadsChanged="SetOpenRoadsAsync"
          OnImport="ImportAsync"
          OnClearAll="ClearAllAsync"
          OnDismissStatus="() => _status = null" />
@@ -60,6 +62,7 @@
     private bool _lowHeat;
     private bool _greyMap;
     private bool _cityBounds;
+    private bool _openRoads;
     private bool _isBusy;
     private string _busyText = "";
     private string? _status;
@@ -73,7 +76,7 @@
 
         await RunBusyAsync("Loading map…", async () =>
         {
-            await MapView.InitializeAsync(_mapContainer, _localNames, _lowHeat, _cityBounds);
+            await MapView.InitializeAsync(_mapContainer, _localNames, _lowHeat, _cityBounds, _openRoads);
             await ShowProgressAsync("Loading activities…");
             SetActivities(await Repository.GetAllAsync());
 
@@ -180,6 +183,19 @@
         catch (JSException ex)
         {
             _status = $"Could not change city bounds: {ex.Message}";
+        }
+    }
+
+    private async Task SetOpenRoadsAsync(bool show)
+    {
+        _openRoads = show;
+        try
+        {
+            await MapView.SetOpenRoadsAsync(show);
+        }
+        catch (JSException ex)
+        {
+            _status = $"Could not change open roads: {ex.Message}";
         }
     }
 

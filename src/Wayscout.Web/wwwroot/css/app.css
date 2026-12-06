@@ -26,6 +26,20 @@ body {
     filter: grayscale(1) contrast(0.9) brightness(0.88);
 }
 
+/* "Open roads" progress / hint, a Leaflet control at the bottom left of the map (created in heatmapView.js). */
+.open-roads-status {
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    color: #333;
+    font: 12px/1.4 system-ui, sans-serif;
+    padding: 4px 8px;
+}
+
+.open-roads-status[hidden] {
+    display: none;
+}
+
 #blazor-error-ui {
     color-scheme: light only;
     background: lightyellow;

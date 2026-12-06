@@ -16,7 +16,7 @@
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
       "dotnetRunMessages": true,
-      "applicationUrl": "https://localhost:7070;http://localhost:5086"
+      "applicationUrl": "https://localhost:7070;http://localhost:5089"
     }
   },
   "$schema": "https://json.schemastore.org/launchsettings.json"
