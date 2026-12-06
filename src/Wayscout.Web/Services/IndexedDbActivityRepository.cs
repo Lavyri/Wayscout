@@ -32,6 +32,19 @@ public sealed class IndexedDbActivityRepository(IJSRuntime js) : IActivityReposi
         await module.InvokeVoidAsync("clear");
     }
 
+    public async Task<Guid?> GetLastImportedIdAsync()
+    {
+        var module = await _module.Value;
+        var id = await module.InvokeAsync<string?>("getLastImportedId");
+        return Guid.TryParse(id, out var guid) ? guid : null;
+    }
+
+    public async Task SetLastImportedIdAsync(Guid? id)
+    {
+        var module = await _module.Value;
+        await module.InvokeVoidAsync("setLastImportedId", id?.ToString());
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_module.IsValueCreated)

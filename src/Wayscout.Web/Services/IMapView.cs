@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Wayscout.Core.Activities;
 using Wayscout.Core.Geo;
 using Wayscout.Core.Heatmap;
 
@@ -10,17 +11,20 @@ public interface IMapView
     /// <param name="localNames">Show place names in the local language instead of English.</param>
     /// <param name="lowHeat">Draw the heat lines thinner, so the base map stays readable.</param>
     /// <param name="cityBounds">Show the official borders of the supported German cities.</param>
-    /// <param name="openRoads">Draw the streets inside those cities that no drawn activity used.</param>
-    Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds, bool openRoads);
+    /// <param name="openRoads">Which untravelled ways of <paramref name="city"/> to draw, if any.</param>
+    /// <param name="city">The city open ways/roads are loaded for (a name from the city bounds).</param>
+    Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds,
+        OpenRoadsMode openRoads, string city);
 
     /// <summary>Shows or hides the city borders (Berlin, Munich, Leipzig, Dresden, Hamburg, Frankfurt am Main).</summary>
     Task SetCityBoundsAsync(bool show);
 
     /// <summary>
-    /// Shows or hides, in red, the streets inside the city borders that none of the drawn activities used.
-    /// Follows the heat filters (types, years) and the base map's streets in view.
+    /// Shows (in red) or hides the ways or roads inside <paramref name="city"/> that none of the drawn activities
+    /// used. Only that city's street data is loaded. Follows the heat filters (types, years) and the map view.
+    /// Switching between ways and roads removes a planned route.
     /// </summary>
-    Task SetOpenRoadsAsync(bool show);
+    Task SetOpenRoadsAsync(OpenRoadsMode mode, string city);
 
     /// <summary>
     /// Length of the open and of all counted streets of the whole <paramref name="city"/> (open roads must be on).
@@ -33,7 +37,7 @@ public interface IMapView
 
     /// <summary>
     /// Plans and draws a round trip of about <paramref name="km"/> inside <paramref name="city"/> (a name from the
-    /// city bounds) over as many open roads as possible, starting at the map centre if it lies in the city, else
+    /// city bounds) over as many open ways or roads (the current mode; with roads, on cycleable streets only) as possible, starting at the map centre if it lies in the city, else
     /// in the middle of the city. Throws <see cref="Microsoft.JSInterop.JSException"/> if no route can be found.
     /// </summary>
     Task<RouteSummary> GenerateRouteAsync(string city, int km);
@@ -55,4 +59,10 @@ public interface IMapView
     Task WaitForBaseMapAsync();
 
     Task RenderAsync(IReadOnlyList<HeatLayer> layers, bool fitToData);
+
+    /// <summary>
+    /// Draws one activity's track in gold above the heat lines (the last imported one), or removes it when
+    /// <paramref name="segments"/> is <c>null</c>.
+    /// </summary>
+    Task ShowHighlightAsync(IReadOnlyList<IReadOnlyList<GeoPoint>>? segments);
 }

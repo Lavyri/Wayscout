@@ -62,7 +62,35 @@ export const putMany = items => inTransaction("readwrite", store => {
     items.forEach(item => store.put({ ...item, format: FORMAT, coordinates: item.coordinates.slice() }));
 });
 
-export const clear = () => inTransaction("readwrite", store => store.clear());
+export async function clear() {
+    await inTransaction("readwrite", store => store.clear());
+    setLastImportedId(null);
+}
+
+// Id of the most recently imported activity (drawn in gold). A single small value, so localStorage instead of
+// a second object store (which would need a database version upgrade).
+const LAST_IMPORTED_KEY = "wayscout.lastImportedId";
+
+export function getLastImportedId() {
+    try {
+        const id = localStorage.getItem(LAST_IMPORTED_KEY);
+        return id && GUID.test(id) ? id : null;
+    } catch {
+        return null; // storage blocked
+    }
+}
+
+export function setLastImportedId(id) {
+    try {
+        if (id) {
+            localStorage.setItem(LAST_IMPORTED_KEY, id);
+        } else {
+            localStorage.removeItem(LAST_IMPORTED_KEY);
+        }
+    } catch {
+        // storage blocked: the highlight just doesn't survive a reload
+    }
+}
 
 // Stored data is untrusted (anything on this origin can write it): only well-typed values go to .NET,
 // so one malformed record cannot break deserialisation of all the others.

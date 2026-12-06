@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using Wayscout.Core.Activities;
 using Wayscout.Core.Geo;
 using Wayscout.Core.Heatmap;
 
@@ -11,17 +12,24 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
     private IJSObjectReference? _module;
 
     public async Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds,
-        bool openRoads)
+        OpenRoadsMode openRoads, string city)
     {
         _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/heatmapView.js");
-        await _module.InvokeVoidAsync("init", container, localNames, lowHeat, cityBounds, openRoads);
+        await _module.InvokeVoidAsync("init", container, localNames, lowHeat, cityBounds, ToJs(openRoads), city);
     }
 
     public async Task SetCityBoundsAsync(bool show) =>
         await Module.InvokeVoidAsync("setCityBounds", show);
 
-    public async Task SetOpenRoadsAsync(bool show) =>
-        await Module.InvokeVoidAsync("setOpenRoads", show);
+    public async Task SetOpenRoadsAsync(OpenRoadsMode mode, string city) =>
+        await Module.InvokeVoidAsync("setOpenRoads", ToJs(mode), city);
+
+    private static string? ToJs(OpenRoadsMode mode) => mode switch
+    {
+        OpenRoadsMode.Ways => "ways",
+        OpenRoadsMode.Roads => "roads",
+        _ => null,
+    };
 
     public async Task<CityOpenRoadsStats> GetCityOpenRoadsStatsAsync(string city) =>
         await Module.InvokeAsync<CityOpenRoadsStats>("getCityOpenRoadsStats", city);
@@ -73,6 +81,18 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
             .ToArray();
 
         await Module.InvokeVoidAsync("render", groups, fitToData);
+    }
+
+    public async Task ShowHighlightAsync(IReadOnlyList<IReadOnlyList<GeoPoint>>? segments)
+    {
+        if (segments is null)
+        {
+            await Module.InvokeVoidAsync("showHighlight", null, null);
+            return;
+        }
+
+        var (data, lengths) = CoordinateCodec.Encode(segments.ToList());
+        await Module.InvokeVoidAsync("showHighlight", data, lengths);
     }
 
     private IJSObjectReference Module =>

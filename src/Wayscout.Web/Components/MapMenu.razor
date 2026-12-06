@@ -35,6 +35,8 @@
                             <span class="type-name">All</span>
                         </label>
                     </li>
+                </ul>
+                <ul class="filter-list @ColumnsClass(TypeCounts.Count)">
                     @foreach (var (type, count) in TypeCounts)
                     {
                         <li>
@@ -62,6 +64,8 @@
                             <span class="type-name">All</span>
                         </label>
                     </li>
+                </ul>
+                <ul class="filter-list @ColumnsClass(YearCounts.Count)">
                     @foreach (var (year, count) in YearCounts)
                     {
                         <li>
@@ -78,6 +82,9 @@
 
         <section>
             <h2>Map</h2>
+            @* Two columns: map display on the left, the open ways/roads toggles together on the right. *@
+            <div class="toggle-columns">
+            <div class="toggle-column">
             <label class="toggle">
                 <input type="checkbox" checked="@LocalNames"
                        @onchange="e => OnLocalNamesChanged.InvokeAsync(e.Value is true)" />
@@ -93,25 +100,39 @@
                        @onchange="e => OnCityBoundsChanged.InvokeAsync(e.Value is true)" />
                 <span>City bounds</span>
             </label>
+            </div>
+            <div class="toggle-column">
             <div class="toggle-row">
-                <label class="toggle" title="Streets and paths inside the city bounds that none of the shown activities used, in red. Sidewalks and cycle tracks along a street count as part of the street; ways closed to pedestrians and bikes are left out. Loads detailed street data for the cities in view (a few MB per district).">
-                    <input type="checkbox" checked="@OpenRoads"
-                           @onchange="e => OnOpenRoadsChanged.InvokeAsync(e.Value is true)" />
-                    <span>Open roads</span>
+                <label class="toggle" title="Streets and paths inside the chosen city that none of the shown activities used, in red. Sidewalks and cycle tracks along a street count as part of the street; ways closed to pedestrians and bikes are left out. Loads detailed street data for the chosen city only (a few MB per district).">
+                    <input type="checkbox" checked="@(OpenRoads == OpenRoadsMode.Ways)"
+                           @onchange="e => OnOpenRoadsChanged.InvokeAsync(e.Value is true ? OpenRoadsMode.Ways : OpenRoadsMode.Off)" />
+                    <span>Open ways</span>
                 </label>
-                <button type="button" class="info-button" disabled="@(!OpenRoads)" aria-expanded="@(OpenRoadsInfo is not null)"
+                <button type="button" class="info-button" disabled="@(OpenRoads != OpenRoadsMode.Ways)" aria-expanded="@(OpenRoads == OpenRoadsMode.Ways && OpenRoadsInfo is not null)"
                         title="How many km of the chosen city are still open" aria-label="How many km of the chosen city are still open"
                         @onclick="OnToggleOpenRoadsInfo">i</button>
             </div>
-            @if (OpenRoads && OpenRoadsInfo is not null)
+            <div class="toggle-row">
+                <label class="toggle" title="Only real streets bikes may use, inside the chosen city, that none of the shown activities used, in red. No footways, park, forest or cemetery paths, tracks or service roads; riding a cycle track along a street counts for the street. Loads detailed street data for the chosen city only.">
+                    <input type="checkbox" checked="@(OpenRoads == OpenRoadsMode.Roads)"
+                           @onchange="e => OnOpenRoadsChanged.InvokeAsync(e.Value is true ? OpenRoadsMode.Roads : OpenRoadsMode.Off)" />
+                    <span>Open roads</span>
+                </label>
+                <button type="button" class="info-button" disabled="@(OpenRoads != OpenRoadsMode.Roads)" aria-expanded="@(OpenRoads == OpenRoadsMode.Roads && OpenRoadsInfo is not null)"
+                        title="How many km of the chosen city are still open" aria-label="How many km of the chosen city are still open"
+                        @onclick="OnToggleOpenRoadsInfo">i</button>
+            </div>
+            </div>
+            </div>
+            @if (OpenRoads != OpenRoadsMode.Off && OpenRoadsInfo is not null)
             {
                 <p class="hint info-text" role="status">@OpenRoadsInfo</p>
             }
-            @if (OpenRoads)
+            @if (OpenRoads != OpenRoadsMode.Off)
             {
                 <div class="route-panel">
                     <div class="route-fields">
-                        <label class="field">
+                        <label class="field" title="Open ways/roads are loaded and counted for this city only; routes are planned in it">
                             <span>City</span>
                             <select value="@SelectedCity" disabled="@RouteBusy"
                                     @onchange="e => OnSelectedCityChanged.InvokeAsync(e.Value as string ?? Cities[0])">
@@ -127,7 +148,7 @@
                         </label>
                     </div>
                     <button type="button" class="button primary" disabled="@RouteBusy" @onclick="GenerateRoute"
-                            title="Round trip over as many open roads as possible. Starts at the map centre if it lies in the city, otherwise in the middle of the city.">
+                            title="Round trip over as many open ways (or, with Open roads, open cycleable streets only) as possible. Starts at the map centre if it lies in the city, otherwise in the middle of the city.">
                         @(RouteBusy ? "Planning route…" : HasRoute ? "Plan another route" : "Plan route")
                     </button>
                     @if (!string.IsNullOrEmpty(RouteInfo))
@@ -250,10 +271,10 @@
     /// <summary>Official borders of Berlin, Munich, Leipzig, Dresden, Hamburg and Frankfurt am Main.</summary>
     [Parameter] public bool CityBounds { get; set; }
 
-    /// <summary>Streets inside the city borders that none of the shown activities used, drawn in red.</summary>
-    [Parameter] public bool OpenRoads { get; set; }
+    /// <summary>Which untravelled ways of <see cref="SelectedCity"/> are drawn in red: none, all ways or roads only.</summary>
+    [Parameter] public OpenRoadsMode OpenRoads { get; set; }
 
-    /// <summary>City chosen in the open-roads panel: the "i" counts it and routes are planned in it.</summary>
+    /// <summary>City chosen in the open-ways panel: the only one loaded, the "i" counts it, routes are planned in it.</summary>
     [Parameter] public string SelectedCity { get; set; } = Cities[0];
 
     [Parameter] public EventCallback<string> OnSelectedCityChanged { get; set; }
@@ -302,7 +323,7 @@
 
     [Parameter] public EventCallback<bool> OnCityBoundsChanged { get; set; }
 
-    [Parameter] public EventCallback<bool> OnOpenRoadsChanged { get; set; }
+    [Parameter] public EventCallback<OpenRoadsMode> OnOpenRoadsChanged { get; set; }
 
     [Parameter] public EventCallback<ImportRequest> OnImport { get; set; }
 
@@ -314,6 +335,11 @@
     private bool AllTypesSelected => TypeCounts.Keys.All(SelectedTypes.Contains);
 
     private bool AllYearsSelected => !YearCounts.Any(y => HiddenYears.Contains(y.Key));
+
+    // Lists longer than this continue in a column to the right (see .filter-columns).
+    private const int MaxFilterRows = 4;
+
+    private static string? ColumnsClass(int count) => count > MaxFilterRows ? "filter-columns" : null;
 
     private string Accept => string.Join(",", ImportService.SupportedExtensions);
 
