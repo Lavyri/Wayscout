@@ -1,7 +1,7 @@
 # Wayscout
 
 Interactive heatmap of your own routes (cycling, running, walking, …) on OpenStreetMap.
-Paths you used once are yellow; the more often you used them, the darker they get, up to deep red.
+Paths you used once are light violet; the more often you used them, the darker they get, up to deep purple.
 
 - **Import** GPX and FIT files (several at once; FIT is the binary format of Garmin, Wahoo and most bike computers). Files without an activity type get the type chosen in the menu.
 - **Filter** by activity type; the heat is recomputed for the visible activities only. "Other (All)" holds
@@ -12,8 +12,14 @@ Paths you used once are yellow; the more often you used them, the darker they ge
 - **Color by activity type** (checkbox in the menu): each type gets its own heatmap in its own colour, from light
   (rarely used) to dark (often used): cycling blue, running red, walking pink, hiking green, other violet.
   Heat is then counted per type ("how often did I *run* here"), with one legend row per type.
+- **Low heat** (menu): paths shared by many activities are drawn thinner, so streets and labels under busy
+  areas stay readable. Up to 10 activities keep the normal width; it then shrinks to a quarter at 30 or more.
+  Only changes how the lines are drawn; no recomputation.
 - **Map labels** are in English by default; tick **Local names** in the menu to see names in the local language.
 - **Grey map** (menu): shows the base map in greyscale, so the heat colours stand out more.
+- **City bounds** (menu): draws the official borders of Berlin, Munich, Leipzig, Dresden, Hamburg and Frankfurt am
+  Main as thick black dashed lines. The borders are OpenStreetMap boundary relations, simplified and bundled in
+  `wwwroot/data/city-bounds.json` (loaded only when the setting is first turned on).
 - **Version:** the small **i** in the bottom-right corner of the map shows the deployed version.
 - **No login.** Everything stays in your browser (IndexedDB). "Delete all data" in the menu removes it.
 
@@ -65,7 +71,7 @@ Data imported on the live site is stored in that browser for `lavyri.github.io`,
    (riding the same street twice in one activity counts once).
 2. Each piece of a track takes the count of its cell. Counts are smoothed along the track, so crossing a busy road
    at a junction does not create a hot spot.
-3. Counts are mapped to 8 levels on a log scale (so one very busy road doesn't make everything else yellow) and
+3. Counts are mapped to 8 levels on a log scale (so one very busy road doesn't make everything else look barely used) and
    consecutive pieces of the same level are merged into polylines.
 4. `HeatLayerBuilder` builds one such heatmap (combined) or one per activity type; colours come from
    `IHeatColorPalette` (`DefaultHeatColorPalette`, gradients via `GradientColorScale`).

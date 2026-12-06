@@ -25,15 +25,39 @@ const HEAT_SOURCE = "heat";
 // Resolves at the latest after this long, so the busy indicator never hangs on a missing "idle" event.
 const HEAT_DRAWN_WAIT_MS = 10000;
 
+// "Low heat": paths shared by many activities get thinner, so the base map (streets, labels) stays readable
+// under the busy areas. Lines used by up to LOW_HEAT_FULL_COUNT activities keep the normal width; from there
+// the width shrinks to LOW_HEAT_MIN_WIDTH at LOW_HEAT_THIN_COUNT activities and above.
+const HEAT_WIDTH = 3;
+const LOW_HEAT_FULL_COUNT = 10;
+const LOW_HEAT_THIN_COUNT = 30;
+const LOW_HEAT_MIN_WIDTH = 0.75;
+const HEAT_PAINT = { "line-width": HEAT_WIDTH, "line-opacity": 0.9 };
+const LOW_HEAT_PAINT = {
+    "line-width": ["interpolate", ["linear"], ["get", "count"],
+        LOW_HEAT_FULL_COUNT, HEAT_WIDTH,
+        LOW_HEAT_THIN_COUNT, LOW_HEAT_MIN_WIDTH],
+    "line-opacity": 0.9,
+};
+
+// "City bounds": official borders of a few German cities, from OpenStreetMap (boundary relations, simplified).
+// Loaded only the first time the setting is turned on. Drawn under the heat lines so routes stay visible.
+const CITY_BOUNDS_SOURCE = "city-bounds";
+const CITY_BOUNDS_LAYER = "city-bounds-lines";
+const CITY_BOUNDS_URL = "data/city-bounds.json";
+
 let map;
 let baseMap;
 let heatMap;
 let heatReady;
 let baseStyleReady = false;
 let useLocalNames = false;
+let useLowHeat = false;
+let cityBoundsLoaded = false;
 
-export function init(element, localNames) {
+export function init(element, localNames, lowHeat, cityBounds) {
     useLocalNames = localNames;
+    useLowHeat = lowHeat;
     map = L.map(element, { zoomControl: false }).setView([50.5, 10], 5);
     L.control.zoom({ position: "topright" }).addTo(map);
 
@@ -48,6 +72,9 @@ export function init(element, localNames) {
         .addTo(map)
         .getMaplibreMap();
     heatReady = new Promise(resolve => heatMap.once("load", resolve));
+    if (cityBounds) {
+        setCityBounds(true);
+    }
 }
 
 function createHeatStyle() {
@@ -55,16 +82,46 @@ function createHeatStyle() {
         version: 8,
         sources: {
             [HEAT_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+            [CITY_BOUNDS_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [{
+            id: CITY_BOUNDS_LAYER,
+            type: "line",
+            source: CITY_BOUNDS_SOURCE,
+            layout: { visibility: "none", "line-join": "round" },
+            // line-dasharray is in multiples of the line width: 3 width-long dashes, 2 width-long gaps.
+            paint: { "line-color": "#000000", "line-width": 4, "line-dasharray": [3, 2], "line-opacity": 0.85 },
+        }, {
             id: "heat-lines",
             type: "line",
             source: HEAT_SOURCE,
             // Coolest first: higher sort keys are drawn on top.
             layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "order"] },
-            paint: { "line-color": ["get", "color"], "line-width": 3, "line-opacity": 0.9 },
+            paint: { "line-color": ["get", "color"], ...heatPaint() },
         }],
     };
+}
+
+function heatPaint() {
+    return useLowHeat ? LOW_HEAT_PAINT : HEAT_PAINT;
+}
+
+export async function setCityBounds(show) {
+    await heatReady;
+    if (show && !cityBoundsLoaded) {
+        cityBoundsLoaded = true;
+        // Absolute URL: MapLibre loads it in a worker, which does not know the page's base address.
+        heatMap.getSource(CITY_BOUNDS_SOURCE).setData(new URL(CITY_BOUNDS_URL, document.baseURI).href);
+    }
+    heatMap.setLayoutProperty(CITY_BOUNDS_LAYER, "visibility", show ? "visible" : "none");
+}
+
+export async function setLowHeat(lowHeat) {
+    useLowHeat = lowHeat;
+    await heatReady;
+    for (const [property, value] of Object.entries(heatPaint())) {
+        heatMap.setPaintProperty("heat-lines", property, value);
+    }
 }
 
 export function showArea(south, west, north, east) {
@@ -98,7 +155,8 @@ function applyLabelLanguage() {
     }
 }
 
-// groups: [{ color: "#rrggbb", coordinates: Uint8Array, lineLengths: number[] }], ordered coolest first.
+// groups: [{ color: "#rrggbb", coordinates: Uint8Array, lineLengths: number[], minCount: number }],
+// ordered coolest first. minCount = fewest activities sharing any of the group's lines.
 // coordinates are little-endian Int32 microdegrees (lat, lon, ...), see CoordinateCodec in C#.
 // Resolves once the heat lines are on screen (MapLibre tiles them in a worker).
 export async function render(groups, fitToData) {
@@ -106,7 +164,7 @@ export async function render(groups, fitToData) {
     const bounds = { south: 90, west: 180, north: -90, east: -180 };
     const features = groups.map((group, order) => ({
         type: "Feature",
-        properties: { color: group.color, order },
+        properties: { color: group.color, order, count: group.minCount },
         geometry: { type: "MultiLineString", coordinates: toLines(group.coordinates, group.lineLengths, bounds) },
     }));
 

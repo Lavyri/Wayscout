@@ -10,14 +10,20 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
 {
     private IJSObjectReference? _module;
 
-    public async Task InitializeAsync(ElementReference container, bool localNames)
+    public async Task InitializeAsync(ElementReference container, bool localNames, bool lowHeat, bool cityBounds)
     {
         _module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/heatmapView.js");
-        await _module.InvokeVoidAsync("init", container, localNames);
+        await _module.InvokeVoidAsync("init", container, localNames, lowHeat, cityBounds);
     }
+
+    public async Task SetCityBoundsAsync(bool show) =>
+        await Module.InvokeVoidAsync("setCityBounds", show);
 
     public async Task SetLocalNamesAsync(bool localNames) =>
         await Module.InvokeVoidAsync("setLocalNames", localNames);
+
+    public async Task SetLowHeatAsync(bool lowHeat) =>
+        await Module.InvokeVoidAsync("setLowHeat", lowHeat);
 
     public async Task ShowAreaAsync(GeoBounds area) =>
         await Module.InvokeVoidAsync("showArea", area.South, area.West, area.North, area.East);
@@ -34,13 +40,16 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
             .SelectMany(layer => layer.Heatmap.Lines
                 .GroupBy(line => line.Level)
                 .Select(group => (Level: group.Key, Color: layer.Colors.GetColor(group.Key, layer.Heatmap.LevelCount),
-                    Lines: group.Select(line => line.Points))))
+                    Lines: group.ToList())))
             .GroupBy(x => (x.Level, x.Color))
             .OrderBy(group => group.Key.Level)
             .Select(group =>
             {
-                var (data, lengths) = CoordinateCodec.Encode(group.SelectMany(x => x.Lines).ToList());
-                return new LineGroup(group.Key.Color, data, lengths);
+                var lines = group.SelectMany(x => x.Lines).ToList();
+                var (data, lengths) = CoordinateCodec.Encode(lines.Select(line => line.Points).ToList());
+                // Lowest overlap in the group: "low heat" thins lines by it, so busy-but-not-that-busy
+                // stretches that share a colour with very busy ones are never thinned too much.
+                return new LineGroup(group.Key.Color, data, lengths, lines.Min(line => line.MinCount));
             })
             .ToArray();
 
@@ -58,5 +67,5 @@ public sealed class LeafletMapView(IJSRuntime js) : IMapView, IAsyncDisposable
         }
     }
 
-    private sealed record LineGroup(string Color, byte[] Coordinates, int[] LineLengths);
+    private sealed record LineGroup(string Color, byte[] Coordinates, int[] LineLengths, int MinCount);
 }

@@ -11,7 +11,8 @@ namespace Wayscout.Core.Heatmap;
 public sealed record HeatmapOptions(double CellSizeMeters = 25, int LevelCount = 8, int SmoothingRadius = 3);
 
 /// <summary>A polyline drawn in a single heat level (0 = least travelled).</summary>
-public sealed record HeatLine(IReadOnlyList<GeoPoint> Points, int Level);
+/// <param name="MinCount">Fewest distinct activities sharing any piece of this line (smoothed).</param>
+public sealed record HeatLine(IReadOnlyList<GeoPoint> Points, int Level, int MinCount);
 
 /// <param name="MaxCount">Highest number of distinct activities sharing one path.</param>
 public sealed record HeatmapResult(IReadOnlyList<HeatLine> Lines, int LevelCount, int MaxCount)

@@ -9,10 +9,10 @@ public class HeatColorTests
     private readonly DefaultHeatColorPalette _palette = new();
 
     [Fact]
-    public void Combined_scale_starts_yellow_and_ends_dark_red()
+    public void Combined_scale_is_violet_from_light_to_deep_purple()
     {
-        Assert.Equal("#ffd000", _palette.Combined.GetColor(0, Levels));
-        Assert.Equal("#9b0000", _palette.Combined.GetColor(Levels - 1, Levels));
+        Assert.Equal("#cc5de8", _palette.Combined.GetColor(0, Levels));
+        Assert.Equal("#4a0d63", _palette.Combined.GetColor(Levels - 1, Levels));
     }
 
     [Theory]

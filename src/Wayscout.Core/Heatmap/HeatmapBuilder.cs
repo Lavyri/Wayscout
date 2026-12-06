@@ -152,6 +152,7 @@ public sealed class HeatmapBuilder(HeatmapOptions options) : IHeatmapBuilder
     {
         List<GeoPoint>? current = null;
         var currentLevel = -1;
+        var currentMin = 0;
 
         for (var i = 0; i < pieceCounts.Length; i++)
         {
@@ -160,19 +161,21 @@ public sealed class HeatmapBuilder(HeatmapOptions options) : IHeatmapBuilder
             {
                 if (current is not null)
                 {
-                    yield return new HeatLine(current, currentLevel);
+                    yield return new HeatLine(current, currentLevel, currentMin);
                 }
 
                 current = [segment[i]];
                 currentLevel = level;
+                currentMin = pieceCounts[i];
             }
 
             current!.Add(segment[i + 1]);
+            currentMin = Math.Min(currentMin, pieceCounts[i]);
         }
 
         if (current is not null)
         {
-            yield return new HeatLine(current, currentLevel);
+            yield return new HeatLine(current, currentLevel, currentMin);
         }
     }
 
